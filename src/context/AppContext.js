@@ -3,17 +3,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SEED_REVIEWS, SEED_POSTS } from '../data/mock';
 import { getDestinations } from '../services/api';
 
+const API_URL = 'http://192.168.1.123:5000/api/auth'; // LA IP ES DE LA PC PROPIA
+
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-// Hash simple SOLO para el prototipo local; con Laravel (Sanctum) la contraseña no se guarda en el dispositivo.
-const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h); };
-const k = (name, email) => `u:${email}:${name}`;
 
 export function AppProvider({ children }) {
   const [ready, setReady] = useState(false);
-  const [users, setUsers] = useState([]);
   const [user, setUser] = useState(null);
   const [destinations, setDestinations] = useState([]);
   const [prefs, setPrefs] = useState({ types: [], interests: [] });
@@ -23,74 +21,112 @@ export function AppProvider({ children }) {
   const [reviews, setReviews] = useState(SEED_REVIEWS);
   const [posts, setPosts] = useState(SEED_POSTS);
   const [tickets, setTickets] = useState([]);
-  const [loaded, setLoaded] = useState(false); // datos de usuario ya cargados (evita sobrescribir al iniciar sesión)
 
   useEffect(() => {
     (async () => {
-      const u = JSON.parse((await AsyncStorage.getItem('users')) || '[]');
-      const session = await AsyncStorage.getItem('session');
-      const r = await AsyncStorage.getItem('reviews');
-      const p = await AsyncStorage.getItem('posts');
-      setUsers(u);
-      if (r) setReviews(JSON.parse(r));
-      if (p) setPosts(JSON.parse(p));
-      setDestinations(await getDestinations());
-      if (session) await loadUserData(session, u);
-      setReady(true);
+      try {
+        const storedUser = await AsyncStorage.getItem('user_data');
+        if (storedUser) {
+          const userData = JSON.parse(storedUser);
+          setUser(userData);
+          if (userData.prefs) {
+            setPrefs({
+              types: userData.prefs.tiposDeViaje || [],
+              interests: userData.prefs.intereses || []
+            });
+          }
+        }
+        const dests = await getDestinations();
+        setDestinations(dests || []);
+      } catch (err) {
+        console.error('Error inicializando app:', err);
+      } finally {
+        setReady(true);
+      }
     })();
   }, []);
 
-  const loadUserData = async (email, list) => {
-    const found = list.find((x) => x.email === email);
-    if (!found) return;
-    const get = async (n, d) => JSON.parse((await AsyncStorage.getItem(k(n, email))) || JSON.stringify(d));
-    setPrefs(await get('prefs', { types: [], interests: [] }));
-    setFavorites(await get('favorites', []));
-    setItineraries(await get('itineraries', []));
-    setReservations(await get('reservations', []));
-    setTickets(await get('tickets', []));
-    setUser({ name: found.name, email: found.email });
-    setLoaded(true);
+  // Función helper con Timeout para evitar congelamientos silenciosos si la IP falla
+  const fetchWithTimeout = async (resource, options = {}) => {
+    const { timeout = 8000 } = options;
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), timeout);
+    try {
+      const response = await fetch(resource, {
+        ...options,
+        signal: controller.signal
+      });
+      clearTimeout(id);
+      return response;
+    } catch (error) {
+      clearTimeout(id);
+      throw error;
+    }
   };
 
-  const persist = (name, value) => { if (user && loaded) AsyncStorage.setItem(k(name, user.email), JSON.stringify(value)); };
-  useEffect(() => { persist('prefs', prefs); }, [prefs]);
-  useEffect(() => { persist('favorites', favorites); }, [favorites]);
-  useEffect(() => { persist('itineraries', itineraries); }, [itineraries]);
-  useEffect(() => { persist('reservations', reservations); }, [reservations]);
-  useEffect(() => { persist('tickets', tickets); }, [tickets]);
-  useEffect(() => { if (ready) AsyncStorage.setItem('reviews', JSON.stringify(reviews)); }, [reviews]);
-  useEffect(() => { if (ready) AsyncStorage.setItem('posts', JSON.stringify(posts)); }, [posts]);
-
   const register = async (name, email, password) => {
-    email = email.trim().toLowerCase();
-    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email)) return 'Ingresa un nombre y un correo válido.';
-    if (password.length < 6) return 'La contraseña debe tener al menos 6 caracteres.';
-    if (users.some((x) => x.email === email)) return 'Ese correo ya está registrado.';
-    const nu = [...users, { name: name.trim(), email, pass: hash(password) }];
-    setUsers(nu);
-    await AsyncStorage.setItem('users', JSON.stringify(nu));
-    await AsyncStorage.setItem('session', email);
-    await loadUserData(email, nu);
-    return null;
+    try {
+      console.log('Enviando registro a:', `${API_URL}/register`);
+      const response = await fetchWithTimeout(`${API_URL}/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nombre: name, correo: email, password }),
+        timeout: 8000
+      });
+
+      const data = await response.json();
+      if (!response.ok) return data.error || 'Error al registrar usuario.';
+
+      await AsyncStorage.setItem('token', data.token);
+      await AsyncStorage.setItem('user_data', JSON.stringify(data.user));
+      setUser(data.user);
+      return null;
+    } catch (err) {
+      console.error('Error en register:', err);
+      if (err.name === 'AbortError') {
+        return 'Tiempo de espera agotado. Revisa si el servidor Node.js está activo.';
+      }
+      return 'No se pudo conectar con el servidor (Revisa tu red Wi-Fi o IP).';
+    }
   };
 
   const login = async (email, password) => {
-    email = email.trim().toLowerCase();
-    const found = users.find((x) => x.email === email && x.pass === hash(password));
-    if (!found) return 'Correo o contraseña incorrectos.';
-    await AsyncStorage.setItem('session', email);
-    await loadUserData(email, users);
-    return null;
+    try {
+      console.log('Enviando login a:', `${API_URL}/login`);
+      const response = await fetchWithTimeout(`${API_URL}/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ correo: email, password }),
+        timeout: 8000
+      });
+
+      const data = await response.json();
+      if (!response.ok) return data.error || 'Error al iniciar sesión.';
+
+      await AsyncStorage.setItem('token', data.token);
+      await AsyncStorage.setItem('user_data', JSON.stringify(data.user));
+      setUser(data.user);
+      return null;
+    } catch (err) {
+      console.error('Error en login:', err);
+      if (err.name === 'AbortError') {
+        return 'Tiempo de espera agotado. Revisa si el servidor Node.js está activo.';
+      }
+      return 'No se pudo conectar con el servidor (Revisa tu red Wi-Fi o IP).';
+    }
   };
 
   const logout = async () => {
-    await AsyncStorage.removeItem('session');
-    setLoaded(false);
-    setUser(null); setFavorites([]); setItineraries([]); setReservations([]); setTickets([]);
-    setPrefs({ types: [], interests: [] });
+    await AsyncStorage.removeItem('token');
+    await AsyncStorage.removeItem('user_data');
+    setUser(null);
+    setFavorites([]);
+    setItineraries([]);
+    setReservations([]);
+    setTickets([]);
   };
 
+  // Funciones complementarias para las demás pantallas
   const toggleFav = (id) => setFavorites((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
   const togglePref = (kind, val) => setPrefs((p) => ({ ...p, [kind]: p[kind].includes(val) ? p[kind].filter((x) => x !== val) : [...p[kind], val] }));
 
@@ -104,10 +140,10 @@ export function AppProvider({ children }) {
   const reserve = (destId, kind, item) => setReservations((r) => [...r, { id: uid(), destId, kind, name: item.name, price: item.price, date: new Date().toISOString().slice(0, 10) }]);
   const cancelReservation = (id) => setReservations((r) => r.filter((x) => x.id !== id));
 
-  const addReview = (rv) => setReviews((r) => [{ ...rv, id: uid(), user: user.name }, ...r]);
-  const addPost = (title, text) => setPosts((p) => [{ id: uid(), user: user.name, title, text, likes: 0, replies: [] }, ...p]);
+  const addReview = (rv) => setReviews((r) => [{ ...rv, id: uid(), user: user?.name || 'Anónimo' }, ...r]);
+  const addPost = (title, text) => setPosts((p) => [{ id: uid(), user: user?.name || 'Anónimo', title, text, likes: 0, replies: [] }, ...p]);
   const likePost = (id) => setPosts((p) => p.map((x) => (x.id === id ? { ...x, likes: x.likes + 1 } : x)));
-  const replyPost = (id, text) => setPosts((p) => p.map((x) => (x.id === id ? { ...x, replies: [...x.replies, { id: uid(), user: user.name, text }] } : x)));
+  const replyPost = (id, text) => setPosts((p) => p.map((x) => (x.id === id ? { ...x, replies: [...x.replies, { id: uid(), user: user?.name || 'Anónimo', text }] } : x)));
   const addTicket = (subject, text) => setTickets((t) => [{ id: uid(), subject, text, date: new Date().toISOString().slice(0, 10), status: 'Enviado' }, ...t]);
 
   const ratingOf = useCallback((destId, base) => {
@@ -119,7 +155,7 @@ export function AppProvider({ children }) {
     <Ctx.Provider value={{
       ready, user, destinations, prefs, favorites, itineraries, reservations, reviews, posts, tickets,
       register, login, logout, toggleFav, togglePref, addItinerary, removeItinerary, addDay, addToDay, removeFromDay,
-      reserve, cancelReservation, addReview, addPost, likePost, replyPost, addTicket, ratingOf,
+      reserve, cancelReservation, addReview, addPost, likePost, replyPost, addTicket, ratingOf
     }}>
       {children}
     </Ctx.Provider>
