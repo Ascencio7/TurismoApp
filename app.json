@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Turismo App",
+    "slug": "turismo-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Necesitamos tu ubicación para sugerir destinos cercanos."
+        }
+      ],
+      "expo-status-bar"
+    ],
+    "android": {
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
+    }
+  }
+}

@@ -1,0 +1,69 @@
+import React, { useEffect, useState } from 'react';
+import { View, Text, ScrollView, StyleSheet, Modal, TouchableOpacity } from 'react-native';
+import { useApp } from '../context/AppContext';
+import { Btn } from '../components/UI';
+import { colors } from '../theme';
+
+export default function ItineraryScreen({ route, navigation }) {
+  const { itineraries, destinations, addDay, addToDay, removeFromDay } = useApp();
+  const it = itineraries.find((i) => i.id === route.params.id);
+  const [pick, setPick] = useState(null); // índice del día donde se agrega
+
+  useEffect(() => { if (it) navigation.setOptions({ title: it.name }); }, [it?.name]);
+  if (!it) return null;
+
+  const byId = (id) => destinations.find((d) => d.id === id);
+
+  return (
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
+      {it.days.map((day, n) => (
+        <View key={n} style={s.day}>
+          <Text style={s.h}>Día {n + 1}</Text>
+          {day.length === 0 && <Text style={s.muted}>Sin destinos todavía.</Text>}
+          {day.map((id, idx) => {
+            const d = byId(id);
+            return (
+              <View key={idx} style={s.item}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.bold}>{d.emoji} {d.name}</Text>
+                  <Text style={s.muted}>💡 Sugerido: {d.activities.map((a) => a.name).join(' · ')}</Text>
+                </View>
+                <Text style={{ color: colors.danger }} onPress={() => removeFromDay(it.id, n, idx)}>Quitar</Text>
+              </View>
+            );
+          })}
+          <Btn title="+ Agregar destino" kind="ghost" onPress={() => setPick(n)} style={{ marginTop: 6 }} />
+        </View>
+      ))}
+      <Btn title="+ Agregar día" onPress={() => addDay(it.id)} />
+
+      <Modal visible={pick !== null} transparent animationType="slide" onRequestClose={() => setPick(null)}>
+        <View style={s.overlay}>
+          <View style={s.sheet}>
+            <Text style={s.h}>Elige un destino</Text>
+            <ScrollView style={{ maxHeight: 380 }}>
+              {destinations.map((d) => (
+                <TouchableOpacity key={d.id} style={s.opt} onPress={() => { addToDay(it.id, pick, d.id); setPick(null); }}>
+                  <Text style={s.bold}>{d.emoji} {d.name}</Text>
+                  <Text style={s.muted}>{d.city}, {d.country}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <Btn title="Cerrar" kind="ghost" onPress={() => setPick(null)} style={{ marginTop: 8 }} />
+          </View>
+        </View>
+      </Modal>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  day: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
+  h: { fontSize: 17, fontWeight: '700', marginBottom: 8, color: colors.text },
+  item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: 1, borderColor: colors.border },
+  bold: { fontWeight: '700', color: colors.text },
+  muted: { color: colors.muted, fontSize: 13 },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,.4)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: '#fff', padding: 18, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  opt: { padding: 12, borderBottomWidth: 1, borderColor: colors.border },
+});
