@@ -1,3 +1,6 @@
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
+
 const express = require('express');
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
@@ -8,14 +11,22 @@ const app = express();
 app.use(express.json());
 app.use(cors());
 
-const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/turismo_sv'; // ES LA DIRECCION DE LA BASE DE DATOS
-const JWT_SECRET = 'secreto_super_seguro_turismo';
+// Se remueve el fallback local para asegurar conexión exclusiva con Atlas
+const MONGO_URI = process.env.MONGO_URI;
+const JWT_SECRET = process.env.JWT_SECRET || 'secreto_super_seguro_turismo';
+
+if (!MONGO_URI) {
+  console.error('ERROR CRÍTICO: No se encontró MONGO_URI en el archivo .env');
+  process.exit(1);
+}
 
 mongoose.connect(MONGO_URI)
-  .then(() => console.log('Conectado a MongoDB turismo_sv'))
+  .then(() => {
+    console.log(`Conectado exitosamente a MongoDB en: ${MONGO_URI.includes('mongodb+srv') ? 'Atlas (Nube)' : 'Local'}`);
+  })
   .catch(err => console.error('Error al conectar a MongoDB:', err));
 
-// Esquema alineado exactamente con la colección "users" de MongoDB
+// Esquema alineado con la colección "users"
 const userSchema = new mongoose.Schema({
   uid: { type: String, required: true, unique: true },
   correo: { type: String, required: true, unique: true },
@@ -33,8 +44,15 @@ const userSchema = new mongoose.Schema({
 
 const User = mongoose.model('User', userSchema);
 
+// Middleware para monitorear peticiones entrantes
+app.use((req, res, next) => {
+  console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.url}`);
+  next();
+});
+
 // Endpoint POST /api/auth/register
 app.post('/api/auth/register', async (req, res) => {
+  console.log('Procesando petición en /api/auth/register:', req.body);
   try {
     const { nombre, correo, password } = req.body;
 
@@ -47,14 +65,12 @@ app.post('/api/auth/register', async (req, res) => {
     // Comprobar si ya existe el correo
     const existingUser = await User.findOne({ correo: emailClean });
     if (existingUser) {
+      console.log(`Intento de registro duplicado para: ${emailClean}`);
       return res.status(400).json({ error: 'Ese correo ya está registrado.' });
     }
 
-    // Generar Hash (Bcrypt genera hashes de 60 caracteres, cumpliendo minLength: 20)
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
-
-    // Generar UID único estilo Firebase / Auth
     const uid = 'usr_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
     const newUser = new User({
@@ -73,6 +89,7 @@ app.post('/api/auth/register', async (req, res) => {
     });
 
     await newUser.save();
+    console.log(`Usuario guardado con éxito en Atlas: ${emailClean} (UID: ${uid})`);
 
     const token = jwt.sign({ uid: newUser.uid, correo: newUser.correo }, JWT_SECRET, { expiresIn: '7d' });
 
@@ -88,13 +105,14 @@ app.post('/api/auth/register', async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error detallado en el registro:', error);
+    console.error('Error en el registro:', error);
     return res.status(500).json({ error: 'Error al registrar: ' + error.message });
   }
 });
 
 // Endpoint POST /api/auth/login
 app.post('/api/auth/login', async (req, res) => {
+  console.log('🔑 Procesando petición en /api/auth/login para:', req.body.correo);
   try {
     const { correo, password } = req.body;
 
@@ -116,6 +134,7 @@ app.post('/api/auth/login', async (req, res) => {
 
     const token = jwt.sign({ uid: user.uid, correo: user.correo }, JWT_SECRET, { expiresIn: '7d' });
 
+    console.log(`Sesión iniciada con éxito para: ${emailClean}`);
     return res.json({
       token,
       user: {

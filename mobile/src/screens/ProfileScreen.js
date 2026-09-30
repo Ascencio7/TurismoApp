@@ -9,7 +9,7 @@ export default function ProfileScreen({ navigation }) {
   const { user, prefs, togglePref, favorites, destinations, logout } = useApp();
   const favs = destinations ? destinations.filter((d) => favorites.includes(d.id)) : [];
 
-  // ✅ La función DEBE estar dentro del componente
+  // La función DEBE estar dentro del componente
   const handleLogout = () => {
     Alert.alert(
       'Cerrar sesión',
