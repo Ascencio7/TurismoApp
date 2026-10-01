@@ -6,6 +6,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const cors = require('cors');
+const createCrudRouter = require('./routes/crud');
 
 const app = express();
 app.use(express.json());
@@ -150,6 +151,8 @@ app.post('/api/auth/login', async (req, res) => {
     return res.status(500).json({ error: 'Error al iniciar sesión.' });
   }
 });
+
+app.use('/api', createCrudRouter(JWT_SECRET));
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Servidor corriendo en el puerto ${PORT}`));

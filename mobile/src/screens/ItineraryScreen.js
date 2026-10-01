@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Modal, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Modal, TouchableOpacity, Alert } from 'react-native';
 import { useApp } from '../context/AppContext';
 import { Btn } from '../components/UI';
 import { colors } from '../theme';
@@ -8,11 +8,23 @@ export default function ItineraryScreen({ route, navigation }) {
   const { itineraries, destinations, addDay, addToDay, removeFromDay } = useApp();
   const it = itineraries.find((i) => i.id === route.params.id);
   const [pick, setPick] = useState(null); // índice del día donde se agrega
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => { if (it) navigation.setOptions({ title: it.name }); }, [it?.name]);
   if (!it) return null;
 
   const byId = (id) => destinations.find((d) => d.id === id);
+  const saveChange = async (change, afterSave) => {
+    setSaving(true);
+    try {
+      await change();
+      afterSave?.();
+    } catch (error) {
+      Alert.alert('No se guardó el itinerario', error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
@@ -28,14 +40,14 @@ export default function ItineraryScreen({ route, navigation }) {
                   <Text style={s.bold}>{d.emoji} {d.name}</Text>
                   <Text style={s.muted}>💡 Sugerido: {d.activities.map((a) => a.name).join(' · ')}</Text>
                 </View>
-                <Text style={{ color: colors.danger }} onPress={() => removeFromDay(it.id, n, idx)}>Quitar</Text>
+                <Text style={{ color: colors.danger }} onPress={() => saveChange(() => removeFromDay(it.id, n, idx))}>Quitar</Text>
               </View>
             );
           })}
           <Btn title="+ Agregar destino" kind="ghost" onPress={() => setPick(n)} style={{ marginTop: 6 }} />
         </View>
       ))}
-      <Btn title="+ Agregar día" onPress={() => addDay(it.id)} />
+      <Btn title={saving ? 'Guardando…' : '+ Agregar día'} disabled={saving} onPress={() => saveChange(() => addDay(it.id))} />
 
       <Modal visible={pick !== null} transparent animationType="slide" onRequestClose={() => setPick(null)}>
         <View style={s.overlay}>
@@ -43,7 +55,7 @@ export default function ItineraryScreen({ route, navigation }) {
             <Text style={s.h}>Elige un destino</Text>
             <ScrollView style={{ maxHeight: 380 }}>
               {destinations.map((d) => (
-                <TouchableOpacity key={d.id} style={s.opt} onPress={() => { addToDay(it.id, pick, d.id); setPick(null); }}>
+                <TouchableOpacity key={d.id} style={s.opt} onPress={() => saveChange(() => addToDay(it.id, pick, d.id), () => setPick(null))}>
                   <Text style={s.bold}>{d.emoji} {d.name}</Text>
                   <Text style={s.muted}>{d.city}, {d.country}</Text>
                 </TouchableOpacity>

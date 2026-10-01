@@ -1,14 +1,80 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SEED_REVIEWS, SEED_POSTS } from '../data/mock';
-import { getDestinations } from '../services/api';
+import { API_BASE_URL, addForumReply, crud, getDestinations } from '../services/api';
 
-const API_URL = 'http://192.168.1.123:5000/api/auth'; // LA IP ES DE LA PC PROPIA
+const API_URL = `${API_BASE_URL}/auth`;
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const objectId = (value) => (value ? String(value) : '');
+
+const mapPost = (post) => ({
+  id: objectId(post._id),
+  user: 'Viajero',
+  title: post.titulo,
+  text: post.contenido,
+  category: post.categoria,
+  replies: (post.respuestas || []).map((reply) => ({
+    id: objectId(reply.respuestaId),
+    user: 'Viajero',
+    text: reply.comentario,
+  })),
+});
+
+const mapReview = (review) => ({
+  id: objectId(review._id),
+  destId: objectId(review.destinoId),
+  user: 'Viajero',
+  stars: review.calificacion,
+  traveler: ({ Pareja: 'Parejas', Familia: 'Familias', Mochilero: 'Mochileros' })[review.tipoViajero] || review.tipoViajero,
+  season: review.temporada?.replace('Temporada ', '') || 'Alta',
+  budget: review.tipoPresupuesto === 'Moderado' ? 'Medio' : review.tipoPresupuesto,
+  pros: (review.pros || []).join(', '),
+  cons: (review.contras || []).join(', '),
+  text: review.comentario || '',
+});
+
+const mapItinerary = (itinerary) => ({
+  id: objectId(itinerary._id),
+  name: itinerary.titulo,
+  days: (itinerary.dias || []).map((day) => (day.actividades || []).map((activity) => objectId(activity.destinoId))),
+  fechaInicio: itinerary.fechaInicio,
+  fechaFin: itinerary.fechaFin,
+});
+
+const mapBooking = (booking) => ({
+  id: objectId(booking._id),
+  destId: objectId(booking.destinoId),
+  kind: booking.tipo,
+  name: booking.titulo,
+  price: booking.precioTotal,
+  date: new Date(booking.fechaInicio).toISOString().slice(0, 10),
+  status: booking.estado,
+});
+
+const toItineraryPayload = (itinerary) => ({
+  titulo: itinerary.name,
+  fechaInicio: itinerary.fechaInicio || new Date().toISOString(),
+  fechaFin: itinerary.fechaFin || new Date().toISOString(),
+  dias: itinerary.days.map((day, index) => ({
+    numeroDia: index + 1,
+    actividades: day.map((destinoId) => ({ destinoId })),
+  })),
+});
+
+const toReviewPayload = (review) => ({
+  destinoId: review.destId,
+  calificacion: review.stars,
+  titulo: review.title || '',
+  comentario: review.text,
+  tipoViajero: ({ Parejas: 'Pareja', Familias: 'Familia', Mochileros: 'Mochilero' })[review.traveler] || review.traveler,
+  temporada: `Temporada ${review.season}`,
+  tipoPresupuesto: review.budget === 'Medio' ? 'Moderado' : review.budget,
+  pros: review.pros ? review.pros.split(',').map((item) => item.trim()).filter(Boolean) : [],
+  contras: review.cons ? review.cons.split(',').map((item) => item.trim()).filter(Boolean) : [],
+});
 
 export function AppProvider({ children }) {
   const [ready, setReady] = useState(false);
@@ -18,9 +84,26 @@ export function AppProvider({ children }) {
   const [favorites, setFavorites] = useState([]);
   const [itineraries, setItineraries] = useState([]);
   const [reservations, setReservations] = useState([]);
-  const [reviews, setReviews] = useState(SEED_REVIEWS);
-  const [posts, setPosts] = useState(SEED_POSTS);
+  const [reviews, setReviews] = useState([]);
+  const [posts, setPosts] = useState([]);
   const [tickets, setTickets] = useState([]);
+
+  const loadCloudData = async (token) => {
+    const resources = [
+      ['forum_posts', setPosts, (records) => records.map(mapPost)],
+      ['reviews', setReviews, (records) => records.map(mapReview)],
+      ['itineraries', setItineraries, (records) => records.map(mapItinerary)],
+      ['bookings', setReservations, (records) => records.filter((record) => record.estado !== 'Cancelado').map(mapBooking)],
+    ];
+    await Promise.all(resources.map(async ([resource, setData, map]) => {
+      try {
+        const records = await crud(resource, token).list();
+        setData(map(records));
+      } catch (error) {
+        console.warn(`No se pudo cargar ${resource} desde Atlas:`, error.message);
+      }
+    }));
+  };
 
   useEffect(() => {
     (async () => {
@@ -29,6 +112,8 @@ export function AppProvider({ children }) {
         if (storedUser) {
           const userData = JSON.parse(storedUser);
           setUser(userData);
+          const token = await AsyncStorage.getItem('token');
+          if (token) await loadCloudData(token);
           if (userData.prefs) {
             setPrefs({
               types: userData.prefs.tiposDeViaje || [],
@@ -80,6 +165,7 @@ export function AppProvider({ children }) {
       await AsyncStorage.setItem('token', data.token);
       await AsyncStorage.setItem('user_data', JSON.stringify(data.user));
       setUser(data.user);
+      await loadCloudData(data.token);
       return null;
     } catch (err) {
       console.error('Error en register:', err);
@@ -106,6 +192,7 @@ export function AppProvider({ children }) {
       await AsyncStorage.setItem('token', data.token);
       await AsyncStorage.setItem('user_data', JSON.stringify(data.user));
       setUser(data.user);
+      await loadCloudData(data.token);
       return null;
     } catch (err) {
       console.error('Error en login:', err);
@@ -130,20 +217,77 @@ export function AppProvider({ children }) {
   const toggleFav = (id) => setFavorites((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
   const togglePref = (kind, val) => setPrefs((p) => ({ ...p, [kind]: p[kind].includes(val) ? p[kind].filter((x) => x !== val) : [...p[kind], val] }));
 
-  const addItinerary = (name) => { const it = { id: uid(), name, days: [[]] }; setItineraries((l) => [...l, it]); return it.id; };
-  const removeItinerary = (id) => setItineraries((l) => l.filter((i) => i.id !== id));
-  const updateItinerary = (id, fn) => setItineraries((l) => l.map((i) => (i.id === id ? fn(i) : i)));
-  const addDay = (id) => updateItinerary(id, (i) => ({ ...i, days: [...i.days, []] }));
-  const addToDay = (id, day, destId) => updateItinerary(id, (i) => ({ ...i, days: i.days.map((d, n) => (n === day ? [...d, destId] : d)) }));
-  const removeFromDay = (id, day, idx) => updateItinerary(id, (i) => ({ ...i, days: i.days.map((d, n) => (n === day ? d.filter((_, j) => j !== idx) : d)) }));
+  const addItinerary = async (name) => {
+    const token = await AsyncStorage.getItem('token');
+    const today = new Date().toISOString();
+    const record = await crud('itineraries', token).create({ titulo: name, fechaInicio: today, fechaFin: today, dias: [{ numeroDia: 1, actividades: [] }] });
+    const itinerary = mapItinerary(record);
+    setItineraries((items) => [...items, itinerary]);
+    return itinerary.id;
+  };
 
-  const reserve = (destId, kind, item) => setReservations((r) => [...r, { id: uid(), destId, kind, name: item.name, price: item.price, date: new Date().toISOString().slice(0, 10) }]);
-  const cancelReservation = (id) => setReservations((r) => r.filter((x) => x.id !== id));
+  const removeItinerary = async (id) => {
+    const token = await AsyncStorage.getItem('token');
+    await crud('itineraries', token).remove(id);
+    setItineraries((items) => items.filter((itinerary) => itinerary.id !== id));
+  };
 
-  const addReview = (rv) => setReviews((r) => [{ ...rv, id: uid(), user: user?.name || 'Anónimo' }, ...r]);
-  const addPost = (title, text) => setPosts((p) => [{ id: uid(), user: user?.name || 'Anónimo', title, text, likes: 0, replies: [] }, ...p]);
-  const likePost = (id) => setPosts((p) => p.map((x) => (x.id === id ? { ...x, likes: x.likes + 1 } : x)));
-  const replyPost = (id, text) => setPosts((p) => p.map((x) => (x.id === id ? { ...x, replies: [...x.replies, { id: uid(), user: user?.name || 'Anónimo', text }] } : x)));
+  const updateItinerary = async (id, update) => {
+    const itinerary = itineraries.find((item) => item.id === id);
+    if (!itinerary) return;
+    const next = update(itinerary);
+    const token = await AsyncStorage.getItem('token');
+    const record = await crud('itineraries', token).update(id, toItineraryPayload(next));
+    const saved = mapItinerary(record);
+    setItineraries((items) => items.map((item) => item.id === id ? saved : item));
+  };
+
+  const addDay = (id) => updateItinerary(id, (itinerary) => ({ ...itinerary, days: [...itinerary.days, []] }));
+  const addToDay = (id, day, destId) => updateItinerary(id, (itinerary) => ({ ...itinerary, days: itinerary.days.map((items, index) => index === day ? [...items, destId] : items) }));
+  const removeFromDay = (id, day, itemIndex) => updateItinerary(id, (itinerary) => ({ ...itinerary, days: itinerary.days.map((items, index) => index === day ? items.filter((_, currentIndex) => currentIndex !== itemIndex) : items) }));
+
+  const reserve = async (destId, kind, item) => {
+    const token = await AsyncStorage.getItem('token');
+    const record = await crud('bookings', token).create({
+      destinoId: destId,
+      tipo: kind,
+      titulo: item.name,
+      fechaInicio: new Date().toISOString(),
+      precioTotal: item.price,
+      estado: 'Pendiente',
+    });
+    const booking = mapBooking(record);
+    setReservations((items) => [...items, booking]);
+    return booking;
+  };
+
+  const cancelReservation = async (id) => {
+    const token = await AsyncStorage.getItem('token');
+    await crud('bookings', token).update(id, { estado: 'Cancelado' });
+    setReservations((items) => items.filter((item) => item.id !== id));
+  };
+
+  const addReview = async (review) => {
+    const token = await AsyncStorage.getItem('token');
+    const record = await crud('reviews', token).create(toReviewPayload(review));
+    const saved = mapReview(record);
+    setReviews((items) => [saved, ...items]);
+    return saved;
+  };
+
+  const addPost = async (title, text) => {
+    const token = await AsyncStorage.getItem('token');
+    const record = await crud('forum_posts', token).create({ titulo: title, contenido: text, categoria: 'Consejos' });
+    const saved = { ...mapPost(record), user: user?.name || 'Viajero' };
+    setPosts((items) => [saved, ...items]);
+    return saved;
+  };
+  const replyPost = async (id, text) => {
+    const token = await AsyncStorage.getItem('token');
+    const reply = await addForumReply(id, text, token);
+    const mapped = { id: objectId(reply.respuestaId), user: user?.name || 'Viajero', text: reply.comentario };
+    setPosts((items) => items.map((post) => post.id === id ? { ...post, replies: [...post.replies, mapped] } : post));
+  };
   const addTicket = (subject, text) => setTickets((t) => [{ id: uid(), subject, text, date: new Date().toISOString().slice(0, 10), status: 'Enviado' }, ...t]);
 
   const ratingOf = useCallback((destId, base) => {
@@ -155,7 +299,7 @@ export function AppProvider({ children }) {
     <Ctx.Provider value={{
       ready, user, destinations, prefs, favorites, itineraries, reservations, reviews, posts, tickets,
       register, login, logout, toggleFav, togglePref, addItinerary, removeItinerary, addDay, addToDay, removeFromDay,
-      reserve, cancelReservation, addReview, addPost, likePost, replyPost, addTicket, ratingOf
+      reserve, cancelReservation, addReview, addPost, replyPost, addTicket, ratingOf
     }}>
       {children}
     </Ctx.Provider>

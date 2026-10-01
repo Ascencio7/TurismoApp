@@ -8,8 +8,8 @@ export const Chip = ({ label, active, onPress }) => (
   </TouchableOpacity>
 );
 
-export const Btn = ({ title, onPress, kind = 'primary', style }) => (
-  <TouchableOpacity onPress={onPress} style={[s.btn, kind === 'ghost' && s.btnGhost, kind === 'danger' && { backgroundColor: colors.danger }, style]}>
+export const Btn = ({ title, onPress, kind = 'primary', style, disabled = false }) => (
+  <TouchableOpacity disabled={disabled} onPress={onPress} style={[s.btn, kind === 'ghost' && s.btnGhost, kind === 'danger' && { backgroundColor: colors.danger }, disabled && { opacity: 0.55 }, style]}>
     <Text style={[s.btnTxt, kind === 'ghost' && { color: colors.primary }]}>{title}</Text>
   </TouchableOpacity>
 );

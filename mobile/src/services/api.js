@@ -1,22 +1,35 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DESTINATIONS } from '../data/mock';
 
-// Cuando exista la API Laravel: pon USE_MOCK = false y ajusta API_BASE_URL.
-// Emulador Android: http://10.0.2.2:8000/api | Dispositivo físico: http://IP_DE_TU_PC:8000/api
-export const API_BASE_URL = 'http://10.0.2.2:8000/api';
-export const USE_MOCK = true;
+// Mantén esta IP alineada con la URL del servicio de autenticación en AppContext.
+export const API_BASE_URL = 'http://192.168.1.123:5000/api';
+export const USE_MOCK = false;
 
 export async function request(path, options = {}, token) {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
-  if (!res.ok) throw new Error(`Error ${res.status}`);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  let res;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers || {}),
+      },
+    });
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('Tiempo de espera agotado. Revisa el servidor y la IP configurada.');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Error ${res.status}`);
+  }
   return res.json();
 }
 
@@ -24,7 +37,25 @@ export async function request(path, options = {}, token) {
 export async function getDestinations() {
   if (!USE_MOCK) {
     try {
-      const data = await request('/destinations');
+      const records = await request('/destinations');
+      const data = records.map((destination) => ({
+        id: destination._id,
+        name: destination.nombre,
+        city: destination.ciudad,
+        country: destination.pais,
+        region: destination.pais,
+        types: destination.tipoViaje || [],
+        interests: destination.intereses || [],
+        budget: 'Medio',
+        lat: destination.ubicacion.coordinates[1],
+        lon: destination.ubicacion.coordinates[0],
+        emoji: '📍',
+        color: '#2A9D8F',
+        rating: destination.promedioCalificacion,
+        desc: destination.descripcion || '',
+        lodging: [],
+        activities: [],
+      }));
       await AsyncStorage.setItem('cache:destinations', JSON.stringify(data));
       return data;
     } catch (e) {
@@ -33,6 +64,21 @@ export async function getDestinations() {
     }
   }
   return DESTINATIONS;
+}
+
+export const crud = (resource, token) => ({
+  list: (query = '') => request(`/${resource}${query}`, {}, token),
+  get: (id) => request(`/${resource}/${id}`, {}, token),
+  create: (data) => request(`/${resource}`, { method: 'POST', body: JSON.stringify(data) }, token),
+  update: (id, data) => request(`/${resource}/${id}`, { method: 'PATCH', body: JSON.stringify(data) }, token),
+  remove: (id) => request(`/${resource}/${id}`, { method: 'DELETE' }, token),
+});
+
+export async function addForumReply(postId, comentario, token) {
+  return request(`/forum_posts/${postId}/respuestas`, {
+    method: 'POST',
+    body: JSON.stringify({ comentario }),
+  }, token);
 }
 
 // Clima en tiempo real (Open-Meteo, sin API key) con caché offline por destino.

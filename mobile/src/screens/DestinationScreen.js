@@ -11,16 +11,36 @@ export default function DestinationScreen({ route, navigation }) {
   const [weather, setWeather] = useState(undefined);
   const [modal, setModal] = useState(false);
   const [sel, setSel] = useState(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => { navigation.setOptions({ title: dest.name }); getWeather(dest).then(setWeather); }, []);
 
   const count = reviews.filter((r) => r.destId === dest.id).length;
-  const addToTrip = (itId, day) => { addToDay(itId, day, dest.id); setModal(false); setSel(null); Alert.alert('Listo', `${dest.name} se agregó al itinerario.`); };
+  const addToTrip = async (itId, day) => {
+    setSaving(true);
+    try {
+      await addToDay(itId, day, dest.id);
+      setModal(false);
+      setSel(null);
+      Alert.alert('Listo', `${dest.name} se agregó al itinerario.`);
+    } catch (error) {
+      Alert.alert('No se guardó', error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const book = (kind, item) =>
     Alert.alert('Confirmar reserva', `${item.name}\n$${item.price}${kind === 'Alojamiento' ? ' por noche' : ''}`, [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Reservar', onPress: () => { reserve(dest.id, kind, item); Alert.alert('Reserva registrada', 'La encuentras en Viajes → Mis reservas.'); } },
+      { text: 'Reservar', onPress: async () => {
+        try {
+          await reserve(dest.id, kind, item);
+          Alert.alert('Reserva registrada', 'La encuentras en Viajes → Mis reservas.');
+        } catch (error) {
+          Alert.alert('No se guardó la reserva', error.message);
+        }
+      } },
     ]);
 
   return (
@@ -86,7 +106,19 @@ export default function DestinationScreen({ route, navigation }) {
                 {itineraries.map((it) => (
                   <TouchableOpacity key={it.id} style={s.opt} onPress={() => setSel(it)}><Text style={s.bold}>{it.name}</Text></TouchableOpacity>
                 ))}
-                <Btn title="+ Crear itinerario nuevo" kind="ghost" onPress={() => { const id = addItinerary(`Viaje a ${dest.name}`); addToDay(id, 0, dest.id); setModal(false); Alert.alert('Listo', 'Creamos un itinerario nuevo con este destino.'); }} />
+                <Btn title={saving ? 'Guardando…' : '+ Crear itinerario nuevo'} kind="ghost" disabled={saving} onPress={async () => {
+                  setSaving(true);
+                  try {
+                    const id = await addItinerary(`Viaje a ${dest.name}`);
+                    await addToDay(id, 0, dest.id);
+                    setModal(false);
+                    Alert.alert('Listo', 'Creamos un itinerario nuevo con este destino.');
+                  } catch (error) {
+                    Alert.alert('No se guardó el itinerario', error.message);
+                  } finally {
+                    setSaving(false);
+                  }
+                }} />
               </>
             ) : (
               <>

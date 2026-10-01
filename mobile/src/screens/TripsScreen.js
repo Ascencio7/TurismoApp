@@ -7,12 +7,20 @@ import { colors } from '../theme';
 export default function TripsScreen({ navigation }) {
   const { itineraries, addItinerary, removeItinerary, reservations, cancelReservation, destinations } = useApp();
   const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const create = () => {
+  const create = async () => {
     if (!name.trim()) return;
-    const id = addItinerary(name.trim());
-    setName('');
-    navigation.navigate('Itinerario', { id });
+    setSaving(true);
+    try {
+      const id = await addItinerary(name.trim());
+      setName('');
+      navigation.navigate('Itinerario', { id });
+    } catch (error) {
+      Alert.alert('No se creó el itinerario', error.message);
+    } finally {
+      setSaving(false);
+    }
   };
   const total = reservations.reduce((s, r) => s + r.price, 0);
 
@@ -20,7 +28,7 @@ export default function TripsScreen({ navigation }) {
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 14 }} keyboardShouldPersistTaps="handled">
       <View style={s.row}>
         <TextInput style={s.input} placeholder="Nombre del nuevo itinerario" value={name} onChangeText={setName} />
-        <Btn title="Crear" onPress={create} />
+        <Btn title={saving ? 'Guardando…' : 'Crear'} onPress={create} disabled={saving} />
       </View>
 
       <Section title="🗺️ Mis itinerarios">
@@ -31,7 +39,13 @@ export default function TripsScreen({ navigation }) {
               <Text style={s.bold}>{it.name}</Text>
               <Text style={s.muted}>{it.days.length} día(s) · {it.days.flat().length} destino(s)</Text>
             </View>
-            <Text style={{ color: colors.danger }} onPress={() => Alert.alert('Eliminar', `¿Eliminar "${it.name}"?`, [{ text: 'No' }, { text: 'Sí', style: 'destructive', onPress: () => removeItinerary(it.id) }])}>Eliminar</Text>
+            <Text style={{ color: colors.danger }} onPress={() => Alert.alert('Eliminar', `¿Eliminar "${it.name}"?`, [{ text: 'No' }, { text: 'Sí', style: 'destructive', onPress: async () => {
+              try {
+                await removeItinerary(it.id);
+              } catch (error) {
+                Alert.alert('No se eliminó', error.message);
+              }
+            } }])}>Eliminar</Text>
           </TouchableOpacity>
         ))}
       </Section>
@@ -44,7 +58,13 @@ export default function TripsScreen({ navigation }) {
               <Text style={s.bold}>{r.name}</Text>
               <Text style={s.muted}>{r.kind} · {destinations.find((d) => d.id === r.destId)?.name} · ${r.price}</Text>
             </View>
-            <Text style={{ color: colors.danger }} onPress={() => cancelReservation(r.id)}>Cancelar</Text>
+            <Text style={{ color: colors.danger }} onPress={async () => {
+              try {
+                await cancelReservation(r.id);
+              } catch (error) {
+                Alert.alert('No se canceló', error.message);
+              }
+            }}>Cancelar</Text>
           </View>
         ))}
         {reservations.length > 0 && <Text style={[s.bold, { textAlign: 'right' }]}>Total: ${total}</Text>}

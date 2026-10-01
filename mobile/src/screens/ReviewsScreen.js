@@ -12,6 +12,7 @@ export default function ReviewsScreen({ route, navigation }) {
   const [season, setSeason] = useState(null);
   const [budget, setBudget] = useState(null);
   const [modal, setModal] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [f, setF] = useState({ stars: 5, traveler: 'Parejas', season: 'Alta', budget: 'Medio', pros: '', cons: '', text: '' });
 
   useEffect(() => { navigation.setOptions({ title: `Reseñas · ${dest.name}` }); }, []);
@@ -19,11 +20,18 @@ export default function ReviewsScreen({ route, navigation }) {
   const list = reviews.filter((r) => r.destId === dest.id && (!traveler || r.traveler === traveler) && (!season || r.season === season) && (!budget || r.budget === budget));
   const tg = (v, cur, set) => set(cur === v ? null : v);
 
-  const publish = () => {
+  const publish = async () => {
     if (!f.text.trim()) return Alert.alert('Falta tu experiencia', 'Escribe un comentario para publicar.');
-    addReview({ ...f, destId: dest.id });
-    setModal(false);
-    setF({ ...f, pros: '', cons: '', text: '', stars: 5 });
+    setSaving(true);
+    try {
+      await addReview({ ...f, destId: dest.id });
+      setModal(false);
+      setF({ ...f, pros: '', cons: '', text: '', stars: 5 });
+    } catch (error) {
+      Alert.alert('No se publicó la reseña', error.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const one = (label, opts, cur, onPick) => (
@@ -72,7 +80,7 @@ export default function ReviewsScreen({ route, navigation }) {
           <TextInput style={s.input} placeholder="Pros" value={f.pros} onChangeText={(v) => setF({ ...f, pros: v })} />
           <TextInput style={s.input} placeholder="Contras" value={f.cons} onChangeText={(v) => setF({ ...f, cons: v })} />
           <TextInput style={[s.input, { height: 100, textAlignVertical: 'top' }]} multiline placeholder="Cuenta tu experiencia, consejos o anécdotas" value={f.text} onChangeText={(v) => setF({ ...f, text: v })} />
-          <Btn title="Publicar" onPress={publish} />
+          <Btn title={saving ? 'Publicando…' : 'Publicar'} onPress={publish} disabled={saving} />
           <Btn title="Cancelar" kind="ghost" style={{ marginTop: 8, marginBottom: 40 }} onPress={() => setModal(false)} />
         </ScrollView>
       </Modal>
