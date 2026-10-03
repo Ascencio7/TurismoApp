@@ -9,8 +9,8 @@ import {
   ScrollView,
   ActivityIndicator,
   TouchableOpacity,
-  SafeAreaView
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons'; // Si usas CLI puro: import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useApp } from '../context/AppContext';
 import { colors } from '../theme';
@@ -43,6 +43,11 @@ export default function AuthScreen() {
 
     if (mode === 'register' && !nombreCompleto.trim()) {
       setErr('Ingresa tu nombre completo.');
+      return;
+    }
+
+    if (mode === 'register' && password.length < 6) {
+      setErr('La contraseña debe tener al menos 6 caracteres.');
       return;
     }
 

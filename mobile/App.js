@@ -1,4 +1,5 @@
 import React from 'react';
+import './src/utils/webAlert';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -17,6 +18,7 @@ import ItineraryScreen from './src/screens/ItineraryScreen';
 import ForumScreen from './src/screens/ForumScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import SupportScreen from './src/screens/SupportScreen';
+import RouteScreen from './src/screens/RouteScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -61,6 +63,7 @@ function Root() {
           <Stack.Screen name="Destino" component={DestinationScreen} />
           <Stack.Screen name="Reseñas" component={ReviewsScreen} />
           <Stack.Screen name="Itinerario" component={ItineraryScreen} />
+          <Stack.Screen name="Ruta" component={RouteScreen} />
           <Stack.Screen name="Soporte" component={SupportScreen} options={{ title: 'Atención al cliente' }} />
         </>
       )}

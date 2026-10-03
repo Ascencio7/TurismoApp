@@ -6,7 +6,7 @@ import { TRAVELERS, SEASONS, BUDGETS } from '../data/mock';
 import { colors } from '../theme';
 
 export default function ReviewsScreen({ route, navigation }) {
-  const { reviews, destinations, addReview } = useApp();
+  const { reviews, destinations, addReview, removeReview, user } = useApp();
   const dest = destinations.find((d) => d.id === route.params.id);
   const [traveler, setTraveler] = useState(null);
   const [season, setSeason] = useState(null);
@@ -15,7 +15,19 @@ export default function ReviewsScreen({ route, navigation }) {
   const [saving, setSaving] = useState(false);
   const [f, setF] = useState({ stars: 5, traveler: 'Parejas', season: 'Alta', budget: 'Medio', pros: '', cons: '', text: '' });
 
-  useEffect(() => { navigation.setOptions({ title: `Reseñas · ${dest.name}` }); }, []);
+  useEffect(() => { if (dest) navigation.setOptions({ title: `Reseñas · ${dest.name}` }); }, []);
+  if (!dest) return null;
+
+  const confirmRemove = (r) => Alert.alert('Eliminar reseña', '¿Seguro que quieres eliminar tu reseña?', [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: 'Eliminar', style: 'destructive', onPress: async () => {
+      try {
+        await removeReview(r.id);
+      } catch (error) {
+        Alert.alert('No se eliminó la reseña', error.message);
+      }
+    } },
+  ]);
 
   const list = reviews.filter((r) => r.destId === dest.id && (!traveler || r.traveler === traveler) && (!season || r.season === season) && (!budget || r.budget === budget));
   const tg = (v, cur, set) => set(cur === v ? null : v);
@@ -66,6 +78,9 @@ export default function ReviewsScreen({ route, navigation }) {
             <Text style={{ marginTop: 6, color: colors.text }}>{r.text}</Text>
             {!!r.pros && <Text style={{ marginTop: 6 }}>👍 {r.pros}</Text>}
             {!!r.cons && <Text>👎 {r.cons}</Text>}
+            {!!user?.id && r.authorId === user.id && (
+              <Text style={{ color: colors.danger, marginTop: 8, alignSelf: 'flex-end' }} onPress={() => confirmRemove(r)}>Eliminar</Text>
+            )}
           </View>
         )}
       />

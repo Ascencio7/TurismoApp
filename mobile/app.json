@@ -9,7 +9,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Necesitamos tu ubicación para sugerir destinos cercanos."
+          "locationWhenInUsePermission": "Necesitamos tu ubicación para guiarte hasta los destinos y sugerirte los cercanos."
         }
       ],
       "expo-status-bar"

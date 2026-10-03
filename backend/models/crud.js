@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const { Schema } = mongoose;
 const objectId = Schema.Types.ObjectId;
 const int32 = Schema.Types.Int32;
+const double = Schema.Types.Double;
 const commonOptions = { versionKey: false };
 
 const replySchema = new Schema({
@@ -97,6 +98,12 @@ const locationSchema = new Schema({
   },
 }, { _id: false });
 
+// Alojamientos y actividades que se pueden reservar desde la app.
+const offerSchema = new Schema({
+  nombre: { type: String, required: true, trim: true },
+  precio: { type: Number, required: true, min: 0 },
+}, { _id: false });
+
 const destinationSchema = new Schema({
   nombre: { type: String, required: true, trim: true },
   descripcion: { type: String, trim: true },
@@ -106,7 +113,10 @@ const destinationSchema = new Schema({
   intereses: { type: [String], default: [] },
   ubicacion: { type: locationSchema, required: true },
   imagenes: { type: [String], default: [] },
-  promedioCalificacion: { type: Number, required: true, min: 0, max: 5 },
+  presupuesto: { type: String, enum: ['Económico', 'Moderado', 'Lujo'] },
+  alojamientos: { type: [offerSchema], default: undefined },
+  actividades: { type: [offerSchema], default: undefined },
+  promedioCalificacion: { type: double, required: true, min: 0, max: 5 },
   cantidadCalificaciones: {
     type: int32,
     validate: {
@@ -117,7 +127,17 @@ const destinationSchema = new Schema({
   creadoEn: { type: Date, default: Date.now },
 }, commonOptions);
 
+const supportTicketSchema = new Schema({
+  usuarioId: { type: objectId, required: true },
+  asunto: { type: String, required: true, trim: true, maxlength: 120 },
+  mensaje: { type: String, required: true, trim: true, maxlength: 2000 },
+  estado: { type: String, enum: ['Enviado', 'En revisión', 'Respondido'], default: 'Enviado' },
+  respuesta: { type: String, trim: true },
+  creadoEn: { type: Date, default: Date.now },
+}, commonOptions);
+
 module.exports = {
+  SupportTicket: mongoose.models.SupportTicket || mongoose.model('SupportTicket', supportTicketSchema, 'support_tickets'),
   ForumPost: mongoose.models.ForumPost || mongoose.model('ForumPost', forumPostSchema, 'forum_posts'),
   Booking: mongoose.models.Booking || mongoose.model('Booking', bookingSchema, 'bookings'),
   Itinerary: mongoose.models.Itinerary || mongoose.model('Itinerary', itinerarySchema, 'itineraries'),

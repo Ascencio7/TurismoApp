@@ -12,7 +12,57 @@ El servidor Express (`npm start`) expone estos recursos bajo `http://<IP-DE-LA-P
 
 Cada recurso admite `GET /recurso`, `GET /recurso/:id`, `POST /recurso`, `PUT` o `PATCH /recurso/:id` y `DELETE /recurso/:id`. Las listas aceptan `?limit=N` (máximo 100). Las operaciones protegidas reciben `Authorization: Bearer <token>` usando el token de login existente. El servidor obtiene el `usuarioId` del token; no se debe enviar ese campo al crear ni se puede cambiar al actualizar.
 
-Campos obligatorios:
+## Novedades
+
+- **Login y registro** devuelven también `user.id` (el `_id` de Mongo). La app lo usa para mostrar Editar/Eliminar solo en lo propio.
+- `GET /api/auth/me` (con token) devuelve el usuario de la sesión, con `prefs` y `favorites`.
+- `PATCH /api/auth/me` guarda `{ nombre, preferencias: { tiposDeViaje, intereses, categoriaPresupuesto }, favoritos: [destinoId] }` (todo opcional).
+- `POST /api/auth/register` acepta además `rol` (`usuario` o `guia`; `admin` solo se asigna en Atlas) y `preferencias`.
+- Nuevo recurso `/support_tickets` (privado): `asunto`, `mensaje` obligatorios; `estado` y `respuesta` solo los cambia un admin.
+- **Publicaciones y reseñas** incluyen `autorNombre` (y cada respuesta del foro también).
+- `GET /reviews?destinoId=<id>` filtra reseñas de un destino.
+- Al crear, editar o borrar una reseña se recalculan solos `promedioCalificacion` y `cantidadCalificaciones` del destino.
+- Si el validador `$jsonSchema` de Atlas rechaza un documento, la API responde `400` con el detalle (antes era `500`).
+
+### Búsqueda de destinos
+
+| Parámetro | Ejemplo | Qué hace |
+| --- | --- | --- |
+| `q` | `?q=playa` | Busca en nombre, ciudad y descripción |
+| `ciudad` | `?ciudad=libertad` | Ciudad (sin importar mayúsculas) |
+| `tipoViaje` | `?tipoViaje=Aventura,Relax` | Cualquiera de esos tipos |
+| `intereses` | `?intereses=Playas` | Cualquiera de esos intereses |
+| `presupuesto` | `?presupuesto=Económico` | `Económico`, `Moderado` o `Lujo` |
+| `minCalificacion` | `?minCalificacion=4` | Calificación mínima |
+| `lat`, `lng`, `km` | `?lat=13.69&lng=-89.19&km=30` | Solo destinos a ≤ `km` (50 por defecto), ordenados por cercanía, con `distanciaKm` |
+
+Se pueden combinar: `/destinations?tipoViaje=Aventura&minCalificacion=4&lat=13.69&lng=-89.19&km=40`.
+
+### Campos nuevos (opcionales) en `destinations`
+
+```json
+"presupuesto": "Económico",
+"alojamientos": [{ "nombre": "Hostal Sunset", "precio": 25 }],
+"actividades":  [{ "nombre": "Clase de surf", "precio": 30 }]
+```
+
+Sin estos campos la app muestra "Sin dato" en presupuesto y "Aún no hay alojamientos/actividades registrados". Si la colección tiene validador `$jsonSchema` con `additionalProperties: false`, hay que agregarlos ahí (Vladimir).
+
+## Datos de destinos
+
+`npm run seed -- --dry` muestra qué haría; `npm run seed` completa/crea 13 destinos de El Salvador (no borra ni pisa datos existentes).
+
+## Prueba automática del CRUD
+
+Con el servidor corriendo (`npm start`) en otra terminal:
+
+```sh
+npm test
+```
+
+Crea usuarios y datos de prueba, prueba crear/ver/editar/borrar de los 5 recursos, permisos, filtros y cercanía, y al final **borra todo lo que creó**. Debe terminar en `61 OK, 0 fallos`.
+
+## Campos obligatorios
 
 - `forum_posts`: `titulo`, `contenido`, `categoria` (`Consejos`, `Preguntas`, `Experiencias` o `Recomendaciones`). `respuestas` es opcional.
 - `bookings`: `tipo` (`Alojamiento`, `Actividad`, `Tour` o `Transporte`), `titulo`, `fechaInicio`, `precioTotal` y `estado` (`Pendiente`, `Confirmado` o `Cancelado`). `destinoId` y `fechaFin` son opcionales.

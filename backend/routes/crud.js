@@ -7,6 +7,7 @@ const {
   Itinerary,
   Review,
   Destination,
+  SupportTicket,
 } = require('../models/crud');
 
 const resources = [
@@ -15,7 +16,88 @@ const resources = [
   { path: 'itineraries', model: Itinerary, owner: true, privateRead: true },
   { path: 'reviews', model: Review, owner: true, privateRead: false },
   { path: 'destinations', model: Destination, owner: false, privateRead: false },
+  { path: 'support_tickets', model: SupportTicket, owner: true, privateRead: true },
 ];
+
+const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const csv = (value) => String(value).split(',').map((item) => item.trim()).filter(Boolean);
+
+// Filtros de búsqueda para GET /destinations
+// ?q=texto  ?ciudad=  ?tipoViaje=Aventura,Relax  ?intereses=Playas  ?presupuesto=Económico
+// ?minCalificacion=4   (y ?lat=13.69&lng=-89.19&km=30 para cercanos, ver nearbyOnly)
+function destinationFilter(query) {
+  const filter = {};
+  if (query.q) {
+    const rx = new RegExp(escapeRegex(query.q), 'i');
+    filter.$or = [{ nombre: rx }, { ciudad: rx }, { descripcion: rx }];
+  }
+  if (query.ciudad) filter.ciudad = new RegExp(escapeRegex(query.ciudad), 'i');
+  if (query.tipoViaje) filter.tipoViaje = { $in: csv(query.tipoViaje) };
+  if (query.intereses) filter.intereses = { $in: csv(query.intereses) };
+  if (query.presupuesto) filter.presupuesto = { $in: csv(query.presupuesto) };
+  const minRating = Number.parseFloat(query.minCalificacion);
+  if (Number.isFinite(minRating)) filter.promedioCalificacion = { $gte: minRating };
+  return filter;
+}
+
+function distanceKm(lat1, lon1, lat2, lon2) {
+  const rad = (deg) => (deg * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// ?lat=&lng=&km= → deja solo los destinos dentro del radio, agrega distanciaKm y ordena del más cercano.
+function nearbyOnly(records, query) {
+  const lat = Number.parseFloat(query.lat);
+  const lng = Number.parseFloat(query.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return records;
+  const km = Number.parseFloat(query.km) || 50;
+  return records
+    .map((record) => {
+      const [lon, la] = record.ubicacion?.coordinates || [];
+      return { ...record, distanciaKm: Number.isFinite(la) ? Math.round(distanceKm(lat, lng, la, lon) * 10) / 10 : Infinity };
+    })
+    .filter((record) => record.distanciaKm <= km)
+    .sort((a, b) => a.distanciaKm - b.distanciaKm);
+}
+
+// Agrega el nombre del autor (users.nombreCompleto) a publicaciones, respuestas y reseñas.
+async function attachAuthors(records) {
+  const list = Array.isArray(records) ? records : [records];
+  const ids = new Set();
+  for (const record of list) {
+    if (record.usuarioId) ids.add(String(record.usuarioId));
+    for (const reply of record.respuestas || []) if (reply.usuarioId) ids.add(String(reply.usuarioId));
+  }
+  if (!ids.size || !mongoose.connection.db) return records;
+  const users = await mongoose.connection.db.collection('users').find(
+    { _id: { $in: [...ids].map((id) => new mongoose.Types.ObjectId(id)) } },
+    { projection: { nombreCompleto: 1 } },
+  ).toArray();
+  const names = new Map(users.map((user) => [String(user._id), user.nombreCompleto]));
+  for (const record of list) {
+    record.autorNombre = names.get(String(record.usuarioId)) || 'Viajero';
+    for (const reply of record.respuestas || []) reply.autorNombre = names.get(String(reply.usuarioId)) || 'Viajero';
+  }
+  return records;
+}
+
+// Recalcula promedioCalificacion y cantidadCalificaciones del destino a partir de sus reseñas.
+async function refreshDestinationRating(destinoId) {
+  if (!destinoId || !mongoose.isValidObjectId(destinoId)) return;
+  const id = new mongoose.Types.ObjectId(String(destinoId));
+  const ratings = await Review.find({ destinoId: id }, { calificacion: 1 }).lean();
+  const cantidad = ratings.length;
+  const promedio = cantidad ? Math.round((ratings.reduce((sum, r) => sum + r.calificacion, 0) / cantidad) * 10) / 10 : 0;
+  await Destination.updateOne(
+    { _id: id },
+    { $set: { promedioCalificacion: promedio, cantidadCalificaciones: cantidad } },
+  );
+}
+
+const withAuthors = new Set(['forum_posts', 'reviews']);
 
 function createCrudRouter(jwtSecret) {
   const router = express.Router();
@@ -67,6 +149,10 @@ function createCrudRouter(jwtSecret) {
       return res.status(400).json({ error: 'El identificador o uno de los datos enviados no es válido.' });
     }
     if (error.code === 11000) return res.status(409).json({ error: 'Ya existe un registro con esos datos.' });
+    if (error.code === 121) {
+      // Rechazado por el validador ($jsonSchema) de la colección en Atlas
+      return res.status(400).json({ error: 'Atlas rechazó los datos: no cumplen el esquema de la colección.', details: error.errInfo?.details });
+    }
     console.error('Error en CRUD:', error);
     return res.status(500).json({ error: 'Error interno al procesar la solicitud.' });
   }
@@ -80,7 +166,16 @@ function createCrudRouter(jwtSecret) {
       try {
         const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
         const filter = resource.privateRead ? { usuarioId: req.currentUser._id } : {};
-        const records = await model.find(filter).sort({ creadoEn: -1, _id: -1 }).limit(limit).lean();
+        if (path === 'destinations') Object.assign(filter, destinationFilter(req.query));
+        if (path === 'reviews' && req.query.destinoId) {
+          if (!mongoose.isValidObjectId(req.query.destinoId)) return res.status(400).json({ error: 'El identificador no es válido.' });
+          filter.destinoId = req.query.destinoId;
+        }
+        const nearby = path === 'destinations' && req.query.lat && req.query.lng;
+        // Para "cerca de mí" se revisan todos los destinos y luego se limita por distancia.
+        let records = await model.find(filter).sort({ creadoEn: -1, _id: -1 }).limit(nearby ? 0 : limit).lean();
+        if (nearby) records = nearbyOnly(records, req.query).slice(0, limit);
+        if (withAuthors.has(path)) await attachAuthors(records);
         return res.json(records);
       } catch (error) {
         return handleError(error, res);
@@ -96,6 +191,7 @@ function createCrudRouter(jwtSecret) {
         if (resource.privateRead) filter.usuarioId = req.currentUser._id;
         const record = await model.findOne(filter).lean();
         if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
+        if (withAuthors.has(path)) await attachAuthors(record);
         return res.json(record);
       } catch (error) {
         return handleError(error, res);
@@ -110,7 +206,9 @@ function createCrudRouter(jwtSecret) {
         const input = { ...req.body };
         delete input._id;
         if (owner) input.usuarioId = req.currentUser._id;
+        if (path === 'support_tickets') { delete input.estado; delete input.respuesta; }
         const record = await model.create(input);
+        if (path === 'reviews') await refreshDestinationRating(record.destinoId);
         return res.status(201).json(record);
       } catch (error) {
         return handleError(error, res);
@@ -135,8 +233,17 @@ function createCrudRouter(jwtSecret) {
           delete updates._id;
           delete updates.usuarioId;
           delete updates.creadoEn;
+          if (path === 'support_tickets' && req.currentUser.rol !== 'admin') {
+            delete updates.estado;
+            delete updates.respuesta;
+          }
+          const previousDestino = record.destinoId;
           record.set(updates);
           await record.save();
+          if (path === 'reviews') {
+            await refreshDestinationRating(record.destinoId);
+            if (String(previousDestino) !== String(record.destinoId)) await refreshDestinationRating(previousDestino);
+          }
           return res.json(record);
         } catch (error) {
           return handleError(error, res);
@@ -153,6 +260,7 @@ function createCrudRouter(jwtSecret) {
         if (owner) filter.usuarioId = req.currentUser._id;
         const record = await model.findOneAndDelete(filter);
         if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
+        if (path === 'reviews') await refreshDestinationRating(record.destinoId);
         return res.json({ message: 'Registro eliminado correctamente.' });
       } catch (error) {
         return handleError(error, res);

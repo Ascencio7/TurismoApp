@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DESTINATIONS } from '../data/mock';
 
-// Mantén esta IP alineada con la URL del servicio de autenticación en AppContext.
-export const API_BASE_URL = 'http://192.168.1.123:5000/api';
+// IP de la PC donde corre el backend. Se puede cambiar sin tocar código creando mobile/.env con:
+// EXPO_PUBLIC_API_URL=http://TU-IP:5000/api
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.123:5000/api';
 export const USE_MOCK = false;
 
 export async function request(path, options = {}, token) {
@@ -22,48 +23,81 @@ export async function request(path, options = {}, token) {
     });
   } catch (error) {
     if (error.name === 'AbortError') throw new Error('Tiempo de espera agotado. Revisa el servidor y la IP configurada.');
-    throw error;
+    throw new Error('No se pudo conectar con el servidor. Revisa tu Wi-Fi, la IP y que el backend esté encendido.');
   } finally {
     clearTimeout(timeout);
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `Error ${res.status}`);
+    const details = body.details && typeof body.details === 'object' && !Array.isArray(body.details)
+      ? `\n${Object.values(body.details).join('\n')}`
+      : '';
+    if (res.status === 401) throw new Error('Tu sesión expiró. Cierra sesión y vuelve a entrar.');
+    throw new Error((body.error || `Error ${res.status}`) + details);
   }
   return res.json();
 }
 
-// Destinos: API si está disponible; si falla, caché offline; si no, datos locales.
+export async function getMe(token) {
+  return request('/auth/me', {}, token);
+}
+
+// Los ids de Atlas son ObjectId (24 caracteres hex). Los datos de ejemplo (d1, d2…) no se pueden guardar.
+export const isObjectId = (value) => /^[a-f0-9]{24}$/i.test(String(value || ''));
+
+const BUDGET_LABEL = { 'Económico': 'Económico', Moderado: 'Medio', Lujo: 'Lujo' };
+const PALETTE = ['#2A9D8F', '#E76F51', '#457B9D', '#8D6E63', '#6D597A', '#F4A261'];
+const offers = (items) => (items || []).map((item) => ({ name: item.nombre, price: Number(item.precio) || 0 }));
+
+export function mapDestination(destination, index = 0) {
+  const [lon, lat] = destination.ubicacion?.coordinates || [];
+  return {
+    id: String(destination._id),
+    name: destination.nombre,
+    city: destination.ciudad,
+    country: destination.pais,
+    region: destination.pais,
+    types: destination.tipoViaje || [],
+    interests: destination.intereses || [],
+    budget: BUDGET_LABEL[destination.presupuesto] || 'Sin dato',
+    lat,
+    lon,
+    emoji: '📍',
+    color: PALETTE[index % PALETTE.length],
+    image: destination.imagenes?.[0] || null,
+    images: destination.imagenes || [],
+    rating: destination.promedioCalificacion || 0,
+    reviewsCount: destination.cantidadCalificaciones || 0,
+    desc: destination.descripcion || '',
+    lodging: offers(destination.alojamientos),
+    activities: offers(destination.actividades),
+    distanceKm: destination.distanciaKm,
+  };
+}
+
+export const hasCoords = (d) => Number.isFinite(d?.lat) && Number.isFinite(d?.lon);
+
+// Destinos: API si está disponible; si falla, caché offline; si no, datos locales (offline: true).
 export async function getDestinations() {
   if (!USE_MOCK) {
     try {
-      const records = await request('/destinations');
-      const data = records.map((destination) => ({
-        id: destination._id,
-        name: destination.nombre,
-        city: destination.ciudad,
-        country: destination.pais,
-        region: destination.pais,
-        types: destination.tipoViaje || [],
-        interests: destination.intereses || [],
-        budget: 'Medio',
-        lat: destination.ubicacion.coordinates[1],
-        lon: destination.ubicacion.coordinates[0],
-        emoji: '📍',
-        color: '#2A9D8F',
-        rating: destination.promedioCalificacion,
-        desc: destination.descripcion || '',
-        lodging: [],
-        activities: [],
-      }));
+      const records = await request('/destinations?limit=100');
+      const data = records.map(mapDestination);
       await AsyncStorage.setItem('cache:destinations', JSON.stringify(data));
-      return data;
+      return { data, source: 'atlas' };
     } catch (e) {
+      console.warn('No se pudieron cargar destinos desde Atlas:', e.message);
       const cached = await AsyncStorage.getItem('cache:destinations');
-      if (cached) return JSON.parse(cached);
+      if (cached) return { data: JSON.parse(cached), source: 'cache' };
     }
   }
-  return DESTINATIONS;
+  return { data: DESTINATIONS, source: 'mock' };
+}
+
+// Destinos cercanos calculados por el backend (?lat&lng&km). Devuelve distanceKm.
+export async function getNearbyDestinations(lat, lng, km = 50) {
+  const records = await request(`/destinations?lat=${lat}&lng=${lng}&km=${km}&limit=20`);
+  return records.map(mapDestination);
 }
 
 export const crud = (resource, token) => ({
@@ -87,6 +121,7 @@ export async function getWeather(dest) {
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${dest.lat}&longitude=${dest.lon}&current=temperature_2m,weather_code,wind_speed_10m`;
     const res = await fetch(url);
+    if (!res.ok) throw new Error(`Clima ${res.status}`);
     const json = await res.json();
     const w = { temp: json.current.temperature_2m, wind: json.current.wind_speed_10m, code: json.current.weather_code };
     await AsyncStorage.setItem(key, JSON.stringify(w));

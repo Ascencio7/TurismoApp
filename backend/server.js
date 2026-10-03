@@ -1,3 +1,8 @@
+// Algunos routers/DNS en Windows no resuelven registros SRV (mongodb+srv://) → error querySrv ECONNREFUSED.
+// Usar DNS públicos lo evita.
+const dns = require('dns');
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
@@ -40,10 +45,40 @@ const userSchema = new mongoose.Schema({
     intereses: { type: [String], default: [] },
     categoriaPresupuesto: { type: String, enum: ['Económico', 'Moderado', 'Lujo'], default: 'Económico' }
   },
+  favoritos: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
   creadoEn: { type: Date, default: Date.now }
 }, { collection: 'users', versionKey: false });
 
 const User = mongoose.model('User', userSchema);
+
+const PRESUPUESTOS = ['Económico', 'Moderado', 'Lujo'];
+const cleanList = (value) => (Array.isArray(value) ? value.map(String).map((v) => v.trim()).filter(Boolean).slice(0, 30) : []);
+
+// Lo que la app recibe del usuario (nunca el passwordHash)
+const userPayload = (user) => ({
+  id: String(user._id),
+  uid: user.uid,
+  name: user.nombreCompleto,
+  email: user.correo,
+  role: user.rol,
+  prefs: user.preferencias,
+  favorites: (user.favoritos || []).map(String),
+});
+
+// Middleware: valida el token y carga el usuario en req.user
+async function requireUser(req, res, next) {
+  const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return res.status(401).json({ error: 'Se requiere iniciar sesión.' });
+  try {
+    const { uid } = jwt.verify(token, JWT_SECRET);
+    const user = await User.findOne({ uid });
+    if (!user) return res.status(401).json({ error: 'La sesión no es válida.' });
+    req.user = user;
+    return next();
+  } catch (error) {
+    return res.status(401).json({ error: 'La sesión no es válida o expiró.' });
+  }
+}
 
 // Middleware para monitorear peticiones entrantes
 app.use((req, res, next) => {
@@ -55,10 +90,16 @@ app.use((req, res, next) => {
 app.post('/api/auth/register', async (req, res) => {
   console.log('Procesando petición en /api/auth/register:', req.body);
   try {
-    const { nombre, correo, password } = req.body;
+    const { nombre, correo, password, rol, preferencias } = req.body;
 
     if (!nombre || !correo || !password) {
       return res.status(400).json({ error: 'Todos los campos son obligatorios.' });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(correo).trim())) {
+      return res.status(400).json({ error: 'El correo no es válido.' });
     }
 
     const emailClean = correo.trim().toLowerCase();
@@ -80,11 +121,12 @@ app.post('/api/auth/register', async (req, res) => {
       nombreCompleto: nombre.trim(),
       fotoPerfil: "",
       passwordHash,
-      rol: 'usuario',
+      // Desde la app solo se puede elegir Turista o Guía; admin se asigna en Atlas.
+      rol: rol === 'guia' ? 'guia' : 'usuario',
       preferencias: {
-        tiposDeViaje: [],
-        intereses: [],
-        categoriaPresupuesto: 'Económico'
+        tiposDeViaje: cleanList(preferencias?.tiposDeViaje),
+        intereses: cleanList(preferencias?.intereses),
+        categoriaPresupuesto: PRESUPUESTOS.includes(preferencias?.categoriaPresupuesto) ? preferencias.categoriaPresupuesto : 'Económico'
       },
       creadoEn: new Date()
     });
@@ -96,13 +138,7 @@ app.post('/api/auth/register', async (req, res) => {
 
     return res.status(201).json({
       token,
-      user: {
-        uid: newUser.uid,
-        name: newUser.nombreCompleto,
-        email: newUser.correo,
-        role: newUser.rol,
-        prefs: newUser.preferencias
-      }
+      user: userPayload(newUser)
     });
 
   } catch (error) {
@@ -138,17 +174,46 @@ app.post('/api/auth/login', async (req, res) => {
     console.log(`Sesión iniciada con éxito para: ${emailClean}`);
     return res.json({
       token,
-      user: {
-        uid: user.uid,
-        name: user.nombreCompleto,
-        email: user.correo,
-        role: user.rol,
-        prefs: user.preferencias
-      }
+      user: userPayload(user)
     });
   } catch (error) {
     console.error('Error en login:', error);
     return res.status(500).json({ error: 'Error al iniciar sesión.' });
+  }
+});
+
+// Usuario de la sesión actual
+app.get('/api/auth/me', requireUser, (req, res) => res.json(userPayload(req.user)));
+
+// Actualiza nombre, preferencias y/o favoritos del usuario de la sesión
+// Body (todo opcional): { nombre, preferencias: { tiposDeViaje, intereses, categoriaPresupuesto }, favoritos: [destinoId] }
+app.patch('/api/auth/me', requireUser, async (req, res) => {
+  try {
+    const { nombre, preferencias, favoritos } = req.body || {};
+    const user = req.user;
+    if (typeof nombre === 'string' && nombre.trim()) user.nombreCompleto = nombre.trim();
+    if (preferencias && typeof preferencias === 'object') {
+      if (preferencias.tiposDeViaje !== undefined) user.preferencias.tiposDeViaje = cleanList(preferencias.tiposDeViaje);
+      if (preferencias.intereses !== undefined) user.preferencias.intereses = cleanList(preferencias.intereses);
+      if (preferencias.categoriaPresupuesto !== undefined) {
+        if (!PRESUPUESTOS.includes(preferencias.categoriaPresupuesto)) {
+          return res.status(400).json({ error: 'categoriaPresupuesto debe ser Económico, Moderado o Lujo.' });
+        }
+        user.preferencias.categoriaPresupuesto = preferencias.categoriaPresupuesto;
+      }
+    }
+    if (favoritos !== undefined) {
+      if (!Array.isArray(favoritos) || !favoritos.every((id) => mongoose.isValidObjectId(id))) {
+        return res.status(400).json({ error: 'favoritos debe ser una lista de ids de destinos.' });
+      }
+      user.favoritos = [...new Set(favoritos.map(String))].slice(0, 200);
+    }
+    await user.save();
+    return res.json(userPayload(user));
+  } catch (error) {
+    console.error('Error al actualizar usuario:', error);
+    if (error.code === 121) return res.status(400).json({ error: 'Atlas rechazó los datos: no cumplen el esquema de la colección users.' });
+    return res.status(500).json({ error: 'No se pudo guardar el perfil.' });
   }
 });
 

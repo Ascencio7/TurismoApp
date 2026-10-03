@@ -1,21 +1,54 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Modal, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Modal, TouchableOpacity, Alert, Image, TextInput } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
-import { Btn, Stars, Section, Chip } from '../components/UI';
-import { getWeather, weatherLabel } from '../services/api';
+import { Btn, Stars, Section, Chip, destIcon } from '../components/UI';
+import { getWeather, hasCoords, weatherLabel } from '../services/api';
 import { colors } from '../theme';
 
+const HERO_H = 260;
+
+// Botón redondo con ícono y texto (acciones rápidas)
+const Action = ({ icon, label, onPress, active }) => (
+  <TouchableOpacity style={s.action} onPress={onPress}>
+    <View style={[s.actionIcon, active && { backgroundColor: '#FDECEC' }]}>
+      <Ionicons name={icon} size={22} color={active ? colors.danger : colors.primary} />
+    </View>
+    <Text style={s.actionTxt}>{label}</Text>
+  </TouchableOpacity>
+);
+
 export default function DestinationScreen({ route, navigation }) {
-  const { destinations, favorites, toggleFav, ratingOf, reviews, itineraries, addToDay, addItinerary, reserve } = useApp();
+  const {
+    user, destinations, favorites, toggleFav, ratingOf, reviews, itineraries, addToDay, addItinerary, reserve,
+    addDestinationPhoto, removeDestinationPhoto,
+  } = useApp();
   const dest = destinations.find((d) => d.id === route.params.id);
   const [weather, setWeather] = useState(undefined);
   const [modal, setModal] = useState(false);
   const [sel, setSel] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [width, setWidth] = useState(0);
+  const [page, setPage] = useState(0);
+  const [photoUrl, setPhotoUrl] = useState('');
 
-  useEffect(() => { navigation.setOptions({ title: dest.name }); getWeather(dest).then(setWeather); }, []);
+  useEffect(() => {
+    if (!dest) return;
+    navigation.setOptions({ title: dest.name });
+    if (hasCoords(dest)) getWeather(dest).then(setWeather);
+    else setWeather(null);
+  }, [dest?.id]);
 
-  const count = reviews.filter((r) => r.destId === dest.id).length;
+  if (!dest) {
+    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}><Text style={s.muted}>Este destino ya no está disponible.</Text></View>;
+  }
+
+  const rating = ratingOf(dest.id, dest.rating);
+  const count = Math.max(reviews.filter((r) => r.destId === dest.id).length, dest.reviewsCount || 0);
+  const faved = favorites.includes(dest.id);
+  const canEditPhotos = ['admin', 'guia'].includes(user?.role);
+  const images = dest.images || [];
+
   const addToTrip = async (itId, day) => {
     setSaving(true);
     try {
@@ -31,7 +64,7 @@ export default function DestinationScreen({ route, navigation }) {
   };
 
   const book = (kind, item) =>
-    Alert.alert('Confirmar reserva', `${item.name}\n$${item.price}${kind === 'Alojamiento' ? ' por noche' : ''}`, [
+    Alert.alert('Confirmar reserva', `${item.name}\n$${item.price}${kind === 'Alojamiento' ? ' por noche' : ' por persona'}`, [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Reservar', onPress: async () => {
         try {
@@ -43,58 +76,137 @@ export default function DestinationScreen({ route, navigation }) {
       } },
     ]);
 
+  const directions = () => navigation.navigate('Ruta', { id: dest.id });
+
+  const addPhoto = async () => {
+    const url = photoUrl.trim();
+    if (!/^https?:\/\/\S+$/i.test(url)) return Alert.alert('URL no válida', 'Pega el enlace directo de la imagen (empieza con https://).');
+    setSaving(true);
+    try {
+      await addDestinationPhoto(dest.id, url);
+      setPhotoUrl('');
+    } catch (error) {
+      Alert.alert('No se guardó la foto', error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const removePhoto = (url) => Alert.alert('Quitar foto', '¿Quitar esta foto del destino?', [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: 'Quitar', style: 'destructive', onPress: async () => {
+      try { await removeDestinationPhoto(dest.id, url); } catch (error) { Alert.alert('No se quitó la foto', error.message); }
+    } },
+  ]);
+
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 30 }}>
-      <View style={[s.hero, { backgroundColor: dest.color }]}>
-        <Text style={{ fontSize: 70 }}>{dest.emoji}</Text>
-        <Text style={s.name}>{dest.name}</Text>
-        <Text style={{ color: '#fff' }}>{dest.city}, {dest.country}</Text>
-      </View>
-      <View style={{ padding: 16 }}>
-        <View style={s.rowB}>
-          <View>
-            <Stars value={ratingOf(dest.id, dest.rating)} size={20} />
-            <Text style={s.muted}>{ratingOf(dest.id, dest.rating).toFixed(1)} · {count} reseñas · {dest.budget}</Text>
+      {/* Galería de fotos (desliza) o ícono si no hay fotos */}
+      <View style={[s.hero, { backgroundColor: dest.color }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        {images.length > 0 && width > 0 ? (
+          <ScrollView
+            horizontal pagingEnabled showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+            onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+            scrollEventThrottle={64}
+          >
+            {images.map((uri) => <Image key={uri} source={{ uri }} style={{ width, height: HERO_H }} resizeMode="cover" />)}
+          </ScrollView>
+        ) : (
+          <View style={s.heroIcon}><Ionicons name={destIcon(dest)} size={72} color="rgba(255,255,255,.9)" /></View>
+        )}
+        <View style={s.heroShade} pointerEvents="none" />
+        {images.length > 1 && (
+          <View style={s.dots} pointerEvents="none">
+            {images.map((uri, i) => <View key={uri} style={[s.dot, i === page && s.dotOn]} />)}
           </View>
-          <Btn title={favorites.includes(dest.id) ? '❤️ Favorito' : '🤍 Guardar'} kind="ghost" onPress={() => toggleFav(dest.id)} />
-        </View>
-        <Text style={s.desc}>{dest.desc}</Text>
-        <View style={s.row}>{[...dest.types, ...dest.interests].map((t) => <Chip key={t} label={t} />)}</View>
+        )}
+      </View>
 
-        <Section title="🌤️ Clima actual">
-          <View style={s.box}>
-            {weather === undefined && <Text style={s.muted}>Cargando…</Text>}
-            {weather === null && <Text style={s.muted}>Sin conexión y sin datos guardados del clima.</Text>}
+      {/* Tarjeta principal */}
+      <View style={s.infoCard}>
+        <Text style={s.name}>{dest.name}</Text>
+        <View style={s.inline}>
+          <Ionicons name="location" size={15} color={colors.primary} />
+          <Text style={[s.muted, { marginLeft: 4 }]}>{dest.city}, {dest.country}</Text>
+        </View>
+        <View style={[s.inline, { marginTop: 10, flexWrap: 'wrap' }]}>
+          <Stars value={rating} size={18} />
+          <Text style={[s.bold, { marginLeft: 6 }]}>{rating > 0 ? rating.toFixed(1) : '—'}</Text>
+          <Text style={[s.muted, { marginLeft: 4 }]}>({count} {count === 1 ? 'reseña' : 'reseñas'})</Text>
+          {dest.budget !== 'Sin dato' && <Text style={s.budget}>{dest.budget}</Text>}
+        </View>
+
+        <View style={s.actions}>
+          <Action icon={faved ? 'heart' : 'heart-outline'} label={faved ? 'Guardado' : 'Guardar'} active={faved} onPress={() => toggleFav(dest.id)} />
+          <Action icon="chatbubbles-outline" label="Reseñas" onPress={() => navigation.navigate('Reseñas', { id: dest.id })} />
+          <Action icon="calendar-outline" label="A mi viaje" onPress={() => setModal(true)} />
+          {hasCoords(dest) && <Action icon="navigate-outline" label="Cómo llegar" onPress={directions} />}
+        </View>
+      </View>
+
+      <View style={{ paddingHorizontal: 16 }}>
+        {!!dest.desc && <Text style={s.desc}>{dest.desc}</Text>}
+        {[...dest.types, ...dest.interests].length > 0 && (
+          <View style={s.row}>{[...new Set([...dest.types, ...dest.interests])].map((t) => <Chip key={t} label={t} />)}</View>
+        )}
+
+        <View style={[s.box, s.inline, { marginTop: 12 }]}>
+          <Ionicons name="partly-sunny" size={28} color={colors.accent} />
+          <View style={{ marginLeft: 12, flex: 1 }}>
+            {weather === undefined && <Text style={s.muted}>Cargando clima…</Text>}
+            {weather === null && <Text style={s.muted}>Clima no disponible sin conexión.</Text>}
             {weather && (
               <>
-                <Text style={{ fontSize: 18, fontWeight: '700' }}>{weatherLabel(weather.code)} · {Math.round(weather.temp)}°C</Text>
-                <Text style={s.muted}>Viento {weather.wind} km/h {weather.offline ? '· (último dato guardado, sin conexión)' : ''}</Text>
+                <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>{weatherLabel(weather.code)} · {Math.round(weather.temp)}°C</Text>
+                <Text style={s.muted}>Viento {weather.wind} km/h{weather.offline ? ' · último dato guardado' : ''}</Text>
               </>
             )}
           </View>
-        </Section>
-
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-          <Btn style={{ flex: 1 }} title="Ver reseñas" onPress={() => navigation.navigate('Reseñas', { id: dest.id })} />
-          <Btn style={{ flex: 1 }} kind="ghost" title="Agregar a viaje" onPress={() => setModal(true)} />
         </View>
 
-        <Section title="🏨 Alojamiento">
+        <Section title="🏨 Dónde dormir">
+          {dest.lodging.length === 0 && <Text style={s.muted}>Aún no hay alojamientos registrados para este destino.</Text>}
           {dest.lodging.map((l) => (
-            <View key={l.name} style={[s.box, s.rowB, { marginBottom: 8 }]}>
-              <View><Text style={s.bold}>{l.name}</Text><Text style={s.muted}>${l.price} / noche</Text></View>
+            <View key={l.name} style={[s.box, s.offer]}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={s.bold}>{l.name}</Text>
+                <Text style={s.price}>${l.price} <Text style={s.muted}>/ noche</Text></Text>
+              </View>
               <Btn title="Reservar" onPress={() => book('Alojamiento', l)} />
             </View>
           ))}
         </Section>
-        <Section title="🎟️ Actividades sugeridas">
+        <Section title="🎟️ Qué hacer">
+          {dest.activities.length === 0 && <Text style={s.muted}>Aún no hay actividades registradas para este destino.</Text>}
           {dest.activities.map((a) => (
-            <View key={a.name} style={[s.box, s.rowB, { marginBottom: 8 }]}>
-              <View><Text style={s.bold}>{a.name}</Text><Text style={s.muted}>${a.price} por persona</Text></View>
+            <View key={a.name} style={[s.box, s.offer]}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={s.bold}>{a.name}</Text>
+                <Text style={s.price}>${a.price} <Text style={s.muted}>/ persona</Text></Text>
+              </View>
               <Btn title="Reservar" onPress={() => book('Actividad', a)} />
             </View>
           ))}
         </Section>
+
+        {canEditPhotos && (
+          <Section title="📷 Fotos del destino (guía/admin)">
+            {images.length === 0 && <Text style={s.muted}>Este destino no tiene fotos todavía.</Text>}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {images.map((uri) => (
+                <TouchableOpacity key={uri} onLongPress={() => removePhoto(uri)} onPress={() => removePhoto(uri)} style={{ marginRight: 8 }}>
+                  <Image source={{ uri }} style={s.thumb} />
+                  <View style={s.thumbX}><Ionicons name="close" size={14} color="#fff" /></View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TextInput
+              style={s.input} placeholder="Pega la URL de una imagen (https://…)" value={photoUrl}
+              onChangeText={setPhotoUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url"
+            />
+            <Btn title={saving ? 'Guardando…' : 'Agregar foto'} kind="ghost" onPress={addPhoto} disabled={saving} />
+          </Section>
+        )}
       </View>
 
       <Modal visible={modal} transparent animationType="slide" onRequestClose={() => setModal(false)}>
@@ -135,14 +247,30 @@ export default function DestinationScreen({ route, navigation }) {
 }
 
 const s = StyleSheet.create({
-  hero: { alignItems: 'center', paddingVertical: 28 },
-  name: { fontSize: 26, fontWeight: '800', color: '#fff' },
-  rowB: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  hero: { height: HERO_H, overflow: 'hidden' },
+  heroIcon: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  heroShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 60, backgroundColor: 'rgba(0,0,0,.15)' },
+  dots: { position: 'absolute', bottom: 40, alignSelf: 'center', flexDirection: 'row' },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,.55)', marginHorizontal: 3 },
+  dotOn: { backgroundColor: '#fff', width: 18 },
+  infoCard: { backgroundColor: '#fff', marginHorizontal: 16, marginTop: -28, borderRadius: 18, padding: 16, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  name: { fontSize: 24, fontWeight: '800', color: colors.text },
+  inline: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  budget: { marginLeft: 'auto', backgroundColor: '#E6F4F5', color: colors.primary, fontWeight: '700', fontSize: 12, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden' },
+  actions: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 16, borderTopWidth: 1, borderColor: colors.border, paddingTop: 12 },
+  action: { alignItems: 'center', minWidth: 64 },
+  actionIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#E6F4F5', alignItems: 'center', justifyContent: 'center' },
+  actionTxt: { marginTop: 4, fontSize: 12, color: colors.text, fontWeight: '600' },
   row: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 },
-  desc: { marginTop: 12, color: colors.text, lineHeight: 21 },
+  desc: { marginTop: 16, color: colors.text, lineHeight: 22, fontSize: 15 },
   muted: { color: colors.muted, fontSize: 13 },
   bold: { fontWeight: '700', color: colors.text },
-  box: { backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.border },
+  price: { marginTop: 2, fontWeight: '800', color: colors.primary, fontSize: 15 },
+  box: { backgroundColor: '#fff', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.border },
+  offer: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  thumb: { width: 90, height: 70, borderRadius: 10, backgroundColor: colors.border },
+  thumbX: { position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,.6)', borderRadius: 10, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, marginVertical: 10, backgroundColor: '#fff' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,.4)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#fff', padding: 18, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
   h: { fontSize: 18, fontWeight: '700', marginBottom: 10 },

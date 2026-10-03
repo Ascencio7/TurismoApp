@@ -37,8 +37,14 @@ export default function ItineraryScreen({ route, navigation }) {
             return (
               <View key={idx} style={s.item}>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.bold}>{d.emoji} {d.name}</Text>
-                  <Text style={s.muted}>💡 Sugerido: {d.activities.map((a) => a.name).join(' · ')}</Text>
+                  {d ? (
+                    <>
+                      <Text style={s.bold}>{d.emoji} {d.name}</Text>
+                      {d.activities.length > 0 && <Text style={s.muted}>💡 Sugerido: {d.activities.map((a) => a.name).join(' · ')}</Text>}
+                    </>
+                  ) : (
+                    <Text style={s.muted}>Destino no disponible (eliminado o sin conexión)</Text>
+                  )}
                 </View>
                 <Text style={{ color: colors.danger }} onPress={() => saveChange(() => removeFromDay(it.id, n, idx))}>Quitar</Text>
               </View>

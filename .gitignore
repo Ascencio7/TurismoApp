@@ -3,6 +3,7 @@ mobile/node_modules/
 mobile/.expo/
 mobile/dist/
 mobile/web-build/
+mobile/.env
 mobile/.env*.local
 mobile/*.log
 
@@ -22,6 +23,9 @@ backend/.env.production
 backend/.phpunit.result.cache
 backend/.idea
 backend/.vscode
+
+# === Dependencias en la raíz (no deben subirse) ===
+node_modules/
 
 # === Sistema ===
 .DS_Store
