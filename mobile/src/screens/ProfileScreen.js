@@ -195,7 +195,7 @@ export default function ProfileScreen({ navigation }) {
         />
       </Section>
 
-      {!isAdmin && <Section title="❤️ Destinos favoritos">
+      {!isAdmin && <Section title="Destinos favoritos">
         {favs.length === 0 && (
           <Text style={s.muted}>Guarda destinos desde su pantalla de detalle.</Text>
         )}
@@ -211,7 +211,7 @@ export default function ProfileScreen({ navigation }) {
       </Section>}
 
       {!isAdmin && <Btn
-        title="🛟 Atención al cliente"
+        title="Atención al cliente"
         kind="ghost"
         onPress={() => navigation.navigate('Soporte')}
         style={{ marginTop: 20 }}

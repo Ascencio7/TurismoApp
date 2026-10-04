@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const multer = require('multer');
+const { Double } = require('mongodb');
 const {
   ForumPost,
   Booking,
@@ -26,7 +27,39 @@ const resources = [
 
 const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const csv = (value) => String(value).split(',').map((item) => item.trim()).filter(Boolean);
+// Atlas valida estos campos como BSON double; Mongoose serializa enteros como int32.
+// Los envolvemos con Double para que cumplan el validador $jsonSchema.
+const DOUBLE_FIELDS = {
+  bookings: ['precioTotal'],
+  destinations: ['alojamientos.$[].precio', 'actividades.$[].precio'], // por si Atlas los valida
+};
 
+function normalizeDoubles(path, obj) {
+  const fields = DOUBLE_FIELDS[path] || [];
+  for (const field of fields) {
+    if (field.includes('$[]')) continue; // los arrays anidados se normalizan abajo
+    if (obj[field] !== undefined) {
+      const n = Number(obj[field]);
+      if (!Number.isFinite(n)) return `El campo ${field} debe ser un número válido.`;
+      obj[field] = new Double(n);
+    }
+  }
+  // Arrays de ofertas en destinations
+  if (path === 'destinations') {
+    for (const listName of ['alojamientos', 'actividades']) {
+      if (Array.isArray(obj[listName])) {
+        for (const item of obj[listName]) {
+          if (item && item.precio !== undefined) {
+            const n = Number(item.precio);
+            if (!Number.isFinite(n)) return `El campo ${listName}.precio debe ser un número válido.`;
+            item.precio = new Double(n);
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
 // Filtros de búsqueda para GET /destinations
 // ?q=texto  ?ciudad=  ?tipoViaje=Aventura,Relax  ?intereses=Playas  ?presupuesto=Económico
 // ?minCalificacion=4   (y ?lat=13.69&lng=-89.19&km=30 para cercanos, ver nearbyOnly)
@@ -478,8 +511,10 @@ function createCrudRouter(jwtSecret) {
           }
           input.usuarioId = ownerId;
         }
-        if (path === 'support_tickets') { delete input.estado; delete input.respuesta; }
-        const record = await model.create(input);
+       if (path === 'support_tickets') { delete input.estado; delete input.respuesta; }
+const doubleError = normalizeDoubles(path, input);
+if (doubleError) return res.status(400).json({ error: doubleError });
+const record = await model.create(input);
         if (path === 'reviews') await refreshDestinationRating(record.destinoId);
         return res.status(201).json(record);
       } catch (error) {
@@ -506,11 +541,13 @@ function createCrudRouter(jwtSecret) {
           delete updates.usuarioId;
           delete updates.creadoEn;
           if (path === 'support_tickets' && req.currentUser.rol !== 'admin') {
-            delete updates.estado;
-            delete updates.respuesta;
-          }
-          const previousDestino = record.destinoId;
-          record.set(updates);
+  delete updates.estado;
+  delete updates.respuesta;
+}
+const doubleError = normalizeDoubles(path, updates);
+if (doubleError) return res.status(400).json({ error: doubleError });
+const previousDestino = record.destinoId;
+record.set(updates);
           await record.save();
           if (path === 'reviews') {
             await refreshDestinationRating(record.destinoId);

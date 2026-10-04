@@ -33,7 +33,7 @@ const bookingSchema = new Schema({
   titulo: { type: String, required: true, trim: true },
   fechaInicio: { type: Date, required: true },
   fechaFin: Date,
-  precioTotal: { type: Number, required: true, min: 0 },
+  precioTotal: { type: double, required: true, min: 0 },
   estado: { type: String, required: true, enum: ['Pendiente', 'Confirmado', 'Cancelado'] },
   creadoEn: { type: Date, default: Date.now },
 }, commonOptions);
@@ -101,7 +101,7 @@ const locationSchema = new Schema({
 // Alojamientos y actividades que se pueden reservar desde la app.
 const offerSchema = new Schema({
   nombre: { type: String, required: true, trim: true },
-  precio: { type: Number, required: true, min: 0 },
+  precio: { type: double, required: true, min: 0 },
 }, { _id: false });
 
 const destinationSchema = new Schema({

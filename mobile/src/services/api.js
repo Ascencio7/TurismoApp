@@ -4,7 +4,7 @@ import { DESTINATIONS } from '../data/mock';
 
 // IP de la PC donde corre el backend. Se puede cambiar sin tocar código creando mobile/.env con:
 // EXPO_PUBLIC_API_URL=http://TU-IP:5000/api
-export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.123:5000/api';
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.166:5000/api';
 export const USE_MOCK = false;
 
 export async function uploadImage(path, asset, token) {

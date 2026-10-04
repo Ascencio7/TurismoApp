@@ -44,14 +44,19 @@ async function newUser(tag, extra = {}) {
   const b = await newUser('b');
   check('registro devuelve token', !!a.token);
   check('registro devuelve id de Mongo', !!a.user?.id);
-  await db.collection('users').updateOne({ correo: b.correo }, { $set: { passwordHash: 'Clave123!' } });
+  await db.collection('users').updateOne(
+  { correo: b.correo },
+  { $set: { passwordHash: 'Clave123!' } },
+  { bypassDocumentValidation: true }
+);
   const legacyLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'Clave123!' });
   const migratedUser = await db.collection('users').findOne({ correo: b.correo });
   check('login migra passwordHash en texto a bcrypt', legacyLogin.status === 200 && /^\$2[aby]\$/.test(migratedUser?.passwordHash));
   await db.collection('users').updateOne(
-    { correo: b.correo },
-    { $set: { password: 'ClaveAlterna123!' }, $unset: { passwordHash: '' } }
-  );
+  { correo: b.correo },
+  { $set: { password: 'ClaveAlterna123!' }, $unset: { passwordHash: '' } },
+  { bypassDocumentValidation: true }
+);
   const legacyFieldLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'ClaveAlterna123!' });
   const migratedLegacyField = await db.collection('users').findOne({ correo: b.correo });
   check('login migra el campo password a passwordHash', legacyFieldLogin.status === 200 && /^\$2[aby]\$/.test(migratedLegacyField?.passwordHash) && !migratedLegacyField.password);
@@ -59,22 +64,32 @@ async function newUser(tag, extra = {}) {
   check('login correcto', login.status === 200 && !!login.data.token);
   const badLogin = await call('POST', '/auth/login', { correo: a.correo, password: 'mala' });
   check('login con clave mala → 400', badLogin.status === 400);
-  const ta = a.token;
-  const tb = b.token;
-  const shortPass = await call('POST', '/auth/register', { nombre: 'x', correo: `x${Date.now()}@prueba.local`, password: '123' });
-  check('contraseña corta → 400', shortPass.status === 400);
-  const unauthPassword = await call('PATCH', '/auth/password', { currentPassword: 'Clave123!', newPassword: 'ClaveNueva123!' });
-  check('cambiar contraseña sin sesión → 401', unauthPassword.status === 401);
-  const wrongCurrent = await call('PATCH', '/auth/password', { currentPassword: 'incorrecta', newPassword: 'ClaveNueva123!' }, tb);
-  check('cambiar contraseña con clave actual incorrecta → 400', wrongCurrent.status === 400);
-  const shortNew = await call('PATCH', '/auth/password', { currentPassword: 'Clave123!', newPassword: '123' }, tb);
-  check('nueva contraseña corta → 400', shortNew.status === 400);
-  const changedPassword = await call('PATCH', '/auth/password', { currentPassword: 'Clave123!', newPassword: 'ClaveNueva123!' }, tb);
-  check('cambiar contraseña autenticado', changedPassword.status === 200);
-  const oldPasswordLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'Clave123!' });
-  const newPasswordLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'ClaveNueva123!' });
-  check('la contraseña anterior deja de funcionar', oldPasswordLogin.status === 400);
-  check('la nueva contraseña permite iniciar sesión', newPasswordLogin.status === 200 && !!newPasswordLogin.data.token);
+const ta = a.token;
+
+// Tras las migraciones de hash, la contraseña vigente de b es 'ClaveAlterna123!'.
+// Obtenemos un token fresco para que PATCH /auth/password valide contra el hash actual.
+const refreshedLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'ClaveAlterna123!' });
+const tb = refreshedLogin.data?.token || b.token;
+
+const shortPass = await call('POST', '/auth/register', { nombre: 'x', correo: `x${Date.now()}@prueba.local`, password: '123' });
+check('contraseña corta → 400', shortPass.status === 400);
+
+const unauthPassword = await call('PATCH', '/auth/password', { currentPassword: 'ClaveAlterna123!', newPassword: 'ClaveNueva123!' });
+check('cambiar contraseña sin sesión → 401', unauthPassword.status === 401);
+
+const wrongCurrent = await call('PATCH', '/auth/password', { currentPassword: 'incorrecta', newPassword: 'ClaveNueva123!' }, tb);
+check('cambiar contraseña con clave actual incorrecta → 400', wrongCurrent.status === 400, JSON.stringify(wrongCurrent.data));
+
+const shortNew = await call('PATCH', '/auth/password', { currentPassword: 'ClaveAlterna123!', newPassword: '123' }, tb);
+check('nueva contraseña corta → 400', shortNew.status === 400, JSON.stringify(shortNew.data));
+
+const changedPassword = await call('PATCH', '/auth/password', { currentPassword: 'ClaveAlterna123!', newPassword: 'ClaveNueva123!' }, tb);
+check('cambiar contraseña autenticado', changedPassword.status === 200, JSON.stringify(changedPassword.data));
+
+const oldPasswordLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'ClaveAlterna123!' });
+const newPasswordLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'ClaveNueva123!' });
+check('la contraseña anterior deja de funcionar', oldPasswordLogin.status === 400);
+check('la nueva contraseña permite iniciar sesión', newPasswordLogin.status === 200 && !!newPasswordLogin.data.token);
   const g = await newUser('guia', { rol: 'guia', preferencias: { categoriaPresupuesto: 'Lujo', intereses: ['Playas'] } });
   check('registro como guía guarda rol y preferencias', g.user?.role === 'guia' && g.user?.prefs?.categoriaPresupuesto === 'Lujo' && g.user?.prefs?.intereses?.[0] === 'Playas');
   const hacker = await newUser('admin', { rol: 'admin' });
@@ -92,7 +107,11 @@ async function newUser(tag, extra = {}) {
   const denied = await call('POST', '/destinations', { nombre: 'X' }, ta);
   check('usuario normal no puede crear destinos → 403', denied.status === 403);
   check('usuario normal no puede listar cuentas de administración → 403', (await call('GET', '/admin/users', null, ta)).status === 403);
-  await db.collection('users').updateOne({ correo: a.correo }, { $set: { rol: 'admin' } });
+  await db.collection('users').updateOne(
+  { correo: a.correo },
+  { $set: { rol: 'admin' } },
+  { bypassDocumentValidation: true }
+);
   const adminUsers = await call('GET', '/admin/users', null, ta);
   check('admin lista usuarios sin exponer contraseñas', adminUsers.status === 200 && adminUsers.data.some((u) => u.correo === b.correo) && adminUsers.data.every((u) => !u.passwordHash && !u.password));
   const adminCreatedEmail = `admin_creado_${Date.now()}@prueba.local`;
@@ -141,6 +160,13 @@ async function newUser(tag, extra = {}) {
   const fav = await call('PATCH', '/auth/me', { favoritos: [destId, destId] }, tb);
   check('guardar favorito (sin duplicados)', fav.status === 200 && fav.data.favorites.length === 1 && fav.data.favorites[0] === destId);
   const favLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'ClaveNueva123!' });
+check(
+  'login devuelve favoritos y preferencias guardados',
+  favLogin.status === 200
+    && favLogin.data?.user?.favorites?.[0] === destId
+    && favLogin.data?.user?.prefs?.categoriaPresupuesto === 'Moderado',
+  JSON.stringify(favLogin.data)
+);
   check('login devuelve favoritos y preferencias guardados', favLogin.data.user.favorites[0] === destId && favLogin.data.user.prefs.categoriaPresupuesto === 'Moderado');
   const fCity = await call('GET', '/destinations?ciudad=prueba');
   check('filtro ?ciudad=', fCity.status === 200 && fCity.data.some((d) => d._id === destId));
@@ -242,7 +268,16 @@ async function newUser(tag, extra = {}) {
   check('borrar destino', (await call('DELETE', `/destinations/${destId}`, null, ta)).status === 200);
   created.destId = null;
 })()
-  .catch((e) => { fail++; console.error('Error inesperado:', e); })
+ .catch((e) => {
+  fail++;
+  if (e?.code === 121) {
+    console.error('Error inesperado: MongoServerError: Document failed validation (código 121)');
+    console.error('Detalle del validador de Atlas:');
+    console.error(JSON.stringify(e.errInfo, null, 2));
+  } else {
+    console.error('Error inesperado:', e);
+  }
+})
   .finally(async () => {
     try {
       const db = mongoose.connection.db;

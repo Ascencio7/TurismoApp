@@ -46,7 +46,7 @@ const userSchema = new mongoose.Schema({
     intereses: { type: [String], default: [] },
     categoriaPresupuesto: { type: String, enum: ['Económico', 'Moderado', 'Lujo'], default: 'Económico' }
   },
-  favoritos: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
+  favoritos: { type: [mongoose.Schema.Types.ObjectId], default: [] },
   creadoEn: { type: Date, default: Date.now }
 }, { collection: 'users', versionKey: false });
 
@@ -251,11 +251,11 @@ app.patch('/api/auth/me', requireUser, async (req, res) => {
       }
     }
     if (favoritos !== undefined) {
-      if (!Array.isArray(favoritos) || !favoritos.every((id) => mongoose.isValidObjectId(id))) {
-        return res.status(400).json({ error: 'favoritos debe ser una lista de ids de destinos.' });
-      }
-      user.favoritos = [...new Set(favoritos.map(String))].slice(0, 200);
-    }
+  if (!Array.isArray(favoritos) || !favoritos.every((id) => mongoose.isValidObjectId(id))) {
+    return res.status(400).json({ error: 'favoritos debe ser una lista de ids de destinos.' });
+  }
+  user.favoritos = [...new Set(favoritos.map(String))].slice(0, 200);
+}
     await user.save();
     return res.json(userPayload(user));
   } catch (error) {
