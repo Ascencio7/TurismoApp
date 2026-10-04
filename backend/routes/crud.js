@@ -1,6 +1,11 @@
 const express = require('express');
+const fs = require('fs/promises');
+const path = require('path');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
+const multer = require('multer');
 const {
   ForumPost,
   Booking,
@@ -98,6 +103,18 @@ async function refreshDestinationRating(destinoId) {
 }
 
 const withAuthors = new Set(['forum_posts', 'reviews']);
+const photoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter(req, file, callback) {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+      callback(new Error('El archivo debe ser una imagen JPG, PNG o WEBP.'));
+      return;
+    }
+    callback(null, true);
+  },
+});
+const IMAGE_EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
 function createCrudRouter(jwtSecret) {
   const router = express.Router();
@@ -138,6 +155,42 @@ function createCrudRouter(jwtSecret) {
     return next();
   }
 
+  function authorizeAdmin(req, res, next) {
+    if (req.currentUser.rol !== 'admin') {
+      return res.status(403).json({ error: 'Solo administradores pueden gestionar estos datos.' });
+    }
+    return next();
+  }
+
+  function uploadAdminPhoto(req, res, next) {
+    photoUpload.single('photo')(req, res, (error) => {
+      if (error) {
+        const message = error.code === 'LIMIT_FILE_SIZE'
+          ? 'La foto no puede superar 5 MB.'
+          : error.message || 'No se pudo leer la foto.';
+        return res.status(400).json({ error: message });
+      }
+      if (!req.file) return res.status(400).json({ error: 'Selecciona una foto para subir.' });
+      const { buffer, mimetype } = req.file;
+      const validSignature = mimetype === 'image/jpeg'
+        ? buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff
+        : mimetype === 'image/png'
+          ? buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+          : buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
+      if (!validSignature) return res.status(400).json({ error: 'El contenido del archivo no coincide con una imagen válida.' });
+      return next();
+    });
+  }
+
+  async function persistPhoto(req, res) {
+    const directory = path.join(__dirname, '..', 'uploads');
+    const filename = `${crypto.randomUUID()}${IMAGE_EXTENSIONS[req.file.mimetype]}`;
+    const filePath = path.join(directory, filename);
+    await fs.mkdir(directory, { recursive: true });
+    await fs.writeFile(filePath, req.file.buffer, { flag: 'wx' });
+    return `${req.protocol}://${req.get('host')}/uploads/${filename}`;
+  }
+
   function handleError(error, res) {
     if (error.name === 'ValidationError') {
       const details = Object.fromEntries(
@@ -157,6 +210,208 @@ function createCrudRouter(jwtSecret) {
     return res.status(500).json({ error: 'Error interno al procesar la solicitud.' });
   }
 
+  router.get('/admin/users', authenticate, authorizeAdmin, async (req, res) => {
+    try {
+    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
+    const skip = Math.max(Number.parseInt(req.query.skip, 10) || 0, 0);
+    const users = await mongoose.connection.db.collection('users').find(
+      {},
+      { projection: { password: 0, passwordHash: 0 } },
+    ).sort({ creadoEn: -1, _id: -1 }).skip(skip).limit(limit).toArray();
+    return res.json(users);
+    } catch (error) {
+    return handleError(error, res);
+    }
+  });
+
+  router.post('/admin/users', authenticate, authorizeAdmin, async (req, res) => {
+    const { nombreCompleto, correo, password, rol } = req.body || {};
+    if (typeof nombreCompleto !== 'string' || !nombreCompleto.trim()) {
+      return res.status(400).json({ error: 'Ingresa el nombre completo.' });
+    }
+    if (typeof correo !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim())) {
+      return res.status(400).json({ error: 'Ingresa un correo electrónico válido.' });
+    }
+    if (typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ error: 'La contraseña inicial debe tener al menos 6 caracteres.' });
+    }
+    if (rol !== undefined && !['usuario', 'guia', 'admin'].includes(rol)) {
+      return res.status(400).json({ error: 'El tipo de cuenta debe ser usuario, guia o admin.' });
+    }
+
+    try {
+      const users = mongoose.connection.db.collection('users');
+      const cleanEmail = correo.trim().toLowerCase();
+      if (await users.findOne({ correo: cleanEmail }, { projection: { _id: 1 } })) {
+        return res.status(409).json({ error: 'Ese correo ya está registrado.' });
+      }
+
+      const account = {
+        uid: `usr_${crypto.randomUUID()}`,
+        correo: cleanEmail,
+        nombreCompleto: nombreCompleto.trim(),
+        fotoPerfil: '',
+        passwordHash: await bcrypt.hash(password, 10),
+        rol: rol || 'usuario',
+        preferencias: {
+          tiposDeViaje: [],
+          intereses: [],
+          categoriaPresupuesto: 'Económico',
+        },
+        creadoEn: new Date(),
+      };
+      const result = await users.insertOne(account);
+      const { passwordHash: _passwordHash, ...safeAccount } = account;
+      return res.status(201).json({ ...safeAccount, _id: result.insertedId });
+    } catch (error) {
+      return handleError(error, res);
+    }
+  });
+
+  router.patch('/admin/users/:id', authenticate, authorizeAdmin, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: 'El identificador no es válido.' });
+    }
+    if (!req.body || Array.isArray(req.body) || typeof req.body !== 'object') {
+    return res.status(400).json({ error: 'El cuerpo debe ser un objeto JSON.' });
+    }
+
+    try {
+    const db = mongoose.connection.db;
+    const users = db.collection('users');
+    const target = await users.findOne({ _id: new mongoose.Types.ObjectId(req.params.id) });
+    if (!target) return res.status(404).json({ error: 'Usuario no encontrado.' });
+
+    const updates = {};
+    const { nombreCompleto, correo, rol, fotoPerfil, preferencias, favoritos } = req.body;
+    if (nombreCompleto !== undefined) {
+      if (typeof nombreCompleto !== 'string' || !nombreCompleto.trim()) {
+        return res.status(400).json({ error: 'nombreCompleto no puede estar vacío.' });
+      }
+      updates.nombreCompleto = nombreCompleto.trim();
+    }
+    if (correo !== undefined) {
+      if (typeof correo !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo.trim())) {
+        return res.status(400).json({ error: 'El correo no es válido.' });
+      }
+      updates.correo = correo.trim().toLowerCase();
+    }
+    if (rol !== undefined) {
+      if (!['usuario', 'guia', 'admin'].includes(rol)) {
+        return res.status(400).json({ error: 'El rol debe ser usuario, guia o admin.' });
+      }
+      if (String(target._id) === String(req.currentUser._id) && rol !== 'admin') {
+        return res.status(400).json({ error: 'No puedes quitarte tu propio rol de administrador.' });
+      }
+      if (target.rol === 'admin' && rol !== 'admin') {
+        const adminCount = await users.countDocuments({ rol: 'admin' });
+        if (adminCount <= 1) return res.status(400).json({ error: 'No se puede quitar el último administrador.' });
+      }
+      updates.rol = rol;
+    }
+    if (fotoPerfil !== undefined) {
+      if (typeof fotoPerfil !== 'string') return res.status(400).json({ error: 'fotoPerfil debe ser texto.' });
+      updates.fotoPerfil = fotoPerfil;
+    }
+    if (preferencias !== undefined) {
+      if (!preferencias || typeof preferencias !== 'object' || Array.isArray(preferencias)) {
+        return res.status(400).json({ error: 'preferencias debe ser un objeto.' });
+      }
+      const { tiposDeViaje, intereses, categoriaPresupuesto } = preferencias;
+      if (tiposDeViaje !== undefined && (!Array.isArray(tiposDeViaje) || tiposDeViaje.some((item) => typeof item !== 'string'))) {
+        return res.status(400).json({ error: 'preferencias.tiposDeViaje debe ser una lista de textos.' });
+      }
+      if (intereses !== undefined && (!Array.isArray(intereses) || intereses.some((item) => typeof item !== 'string'))) {
+        return res.status(400).json({ error: 'preferencias.intereses debe ser una lista de textos.' });
+      }
+      if (categoriaPresupuesto !== undefined && !['Económico', 'Moderado', 'Lujo'].includes(categoriaPresupuesto)) {
+        return res.status(400).json({ error: 'categoriaPresupuesto debe ser Económico, Moderado o Lujo.' });
+      }
+      updates.preferencias = { ...target.preferencias, ...preferencias };
+    }
+    if (favoritos !== undefined) {
+      if (!Array.isArray(favoritos) || favoritos.length > 200 || !favoritos.every((id) => mongoose.isValidObjectId(id))) {
+        return res.status(400).json({ error: 'favoritos debe ser una lista de hasta 200 ids válidos.' });
+      }
+      updates.favoritos = [...new Set(favoritos.map(String))].map((id) => new mongoose.Types.ObjectId(id));
+    }
+
+    if (updates.correo && updates.correo !== target.correo) {
+      const duplicate = await users.findOne({ correo: updates.correo, _id: { $ne: target._id } }, { projection: { _id: 1 } });
+      if (duplicate) return res.status(409).json({ error: 'Ese correo ya está registrado.' });
+    }
+    if (Object.keys(updates).length) await users.updateOne({ _id: target._id }, { $set: updates });
+    const updated = await users.findOne({ _id: target._id }, { projection: { password: 0, passwordHash: 0 } });
+    return res.json(updated);
+    } catch (error) {
+    return handleError(error, res);
+    }
+  });
+
+  router.delete('/admin/users/:id', authenticate, authorizeAdmin, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'El identificador no es válido.' });
+    }
+
+    try {
+      const users = mongoose.connection.db.collection('users');
+      const userId = new mongoose.Types.ObjectId(req.params.id);
+      if (String(userId) === String(req.currentUser._id)) {
+        return res.status(400).json({ error: 'No puedes eliminar la cuenta de administrador con la que iniciaste sesión.' });
+      }
+
+      const target = await users.findOne({ _id: userId }, { projection: { _id: 1, rol: 1 } });
+      if (!target) return res.status(404).json({ error: 'Usuario no encontrado.' });
+      if (target.rol === 'admin' && await users.countDocuments({ rol: 'admin' }) <= 1) {
+        return res.status(400).json({ error: 'No se puede eliminar el último administrador.' });
+      }
+
+      const result = await users.deleteOne({ _id: userId });
+      if (!result.deletedCount) return res.status(404).json({ error: 'Usuario no encontrado.' });
+      return res.json({ message: 'La cuenta se eliminó correctamente.' });
+    } catch (error) {
+      return handleError(error, res);
+    }
+  });
+
+  router.post('/admin/users/:id/photo', authenticate, authorizeAdmin, uploadAdminPhoto, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'El identificador no es válido.' });
+    }
+    let fotoPerfil;
+    try {
+      const users = mongoose.connection.db.collection('users');
+      const userId = new mongoose.Types.ObjectId(req.params.id);
+      if (!await users.findOne({ _id: userId }, { projection: { _id: 1 } })) {
+        return res.status(404).json({ error: 'Usuario no encontrado.' });
+      }
+      fotoPerfil = await persistPhoto(req, res);
+      await users.updateOne({ _id: userId }, { $set: { fotoPerfil } });
+      return res.json({ fotoPerfil });
+    } catch (error) {
+      if (fotoPerfil) await fs.unlink(path.join(__dirname, '..', 'uploads', path.basename(fotoPerfil))).catch(() => {});
+      return handleError(error, res);
+    }
+  });
+
+  router.post('/admin/destinations/:id/photos', authenticate, authorizeAdmin, uploadAdminPhoto, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'El identificador no es válido.' });
+    }
+    let imageUrl;
+    try {
+      const destination = await Destination.findById(req.params.id);
+      if (!destination) return res.status(404).json({ error: 'Destino no encontrado.' });
+      imageUrl = await persistPhoto(req, res);
+      destination.imagenes = [...(destination.imagenes || []), imageUrl];
+      await destination.save();
+      return res.json({ imagenes: destination.imagenes });
+    } catch (error) {
+      if (imageUrl) await fs.unlink(path.join(__dirname, '..', 'uploads', path.basename(imageUrl))).catch(() => {});
+      return handleError(error, res);
+    }
+  });
+
   for (const resource of resources) {
     const { path, model, owner } = resource;
     const listAuth = resource.privateRead ? [authenticate] : [];
@@ -165,15 +420,17 @@ function createCrudRouter(jwtSecret) {
     router.get(`/${path}`, ...listAuth, async (req, res) => {
       try {
         const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
-        const filter = resource.privateRead ? { usuarioId: req.currentUser._id } : {};
+        const isAdmin = req.currentUser?.rol === 'admin';
+        const filter = resource.privateRead && !isAdmin ? { usuarioId: req.currentUser._id } : {};
         if (path === 'destinations') Object.assign(filter, destinationFilter(req.query));
         if (path === 'reviews' && req.query.destinoId) {
           if (!mongoose.isValidObjectId(req.query.destinoId)) return res.status(400).json({ error: 'El identificador no es válido.' });
           filter.destinoId = req.query.destinoId;
         }
         const nearby = path === 'destinations' && req.query.lat && req.query.lng;
+        const skip = Math.max(Number.parseInt(req.query.skip, 10) || 0, 0);
         // Para "cerca de mí" se revisan todos los destinos y luego se limita por distancia.
-        let records = await model.find(filter).sort({ creadoEn: -1, _id: -1 }).limit(nearby ? 0 : limit).lean();
+        let records = await model.find(filter).sort({ creadoEn: -1, _id: -1 }).skip(nearby ? 0 : skip).limit(nearby ? 0 : limit).lean();
         if (nearby) records = nearbyOnly(records, req.query).slice(0, limit);
         if (withAuthors.has(path)) await attachAuthors(records);
         return res.json(records);
@@ -188,7 +445,7 @@ function createCrudRouter(jwtSecret) {
       }
       try {
         const filter = { _id: req.params.id };
-        if (resource.privateRead) filter.usuarioId = req.currentUser._id;
+        if (resource.privateRead && req.currentUser.rol !== 'admin') filter.usuarioId = req.currentUser._id;
         const record = await model.findOne(filter).lean();
         if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
         if (withAuthors.has(path)) await attachAuthors(record);
@@ -205,7 +462,22 @@ function createCrudRouter(jwtSecret) {
       try {
         const input = { ...req.body };
         delete input._id;
-        if (owner) input.usuarioId = req.currentUser._id;
+        if (owner) {
+          const ownerId = req.currentUser.rol === 'admin' && Object.prototype.hasOwnProperty.call(input, 'usuarioId')
+            ? input.usuarioId
+            : req.currentUser._id;
+          if (!mongoose.isValidObjectId(ownerId)) {
+            return res.status(400).json({ error: 'usuarioId debe ser un identificador válido.' });
+          }
+          if (req.currentUser.rol === 'admin') {
+            const account = await mongoose.connection.db.collection('users').findOne(
+              { _id: new mongoose.Types.ObjectId(String(ownerId)) },
+              { projection: { _id: 1 } },
+            );
+            if (!account) return res.status(400).json({ error: 'No existe el usuario indicado en usuarioId.' });
+          }
+          input.usuarioId = ownerId;
+        }
         if (path === 'support_tickets') { delete input.estado; delete input.respuesta; }
         const record = await model.create(input);
         if (path === 'reviews') await refreshDestinationRating(record.destinoId);
@@ -225,7 +497,7 @@ function createCrudRouter(jwtSecret) {
         }
         try {
           const filter = { _id: req.params.id };
-          if (owner) filter.usuarioId = req.currentUser._id;
+          if (owner && req.currentUser.rol !== 'admin') filter.usuarioId = req.currentUser._id;
           const record = await model.findOne(filter);
           if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
 
@@ -257,7 +529,7 @@ function createCrudRouter(jwtSecret) {
       }
       try {
         const filter = { _id: req.params.id };
-        if (owner) filter.usuarioId = req.currentUser._id;
+        if (owner && req.currentUser.rol !== 'admin') filter.usuarioId = req.currentUser._id;
         const record = await model.findOneAndDelete(filter);
         if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
         if (path === 'reviews') await refreshDestinationRating(record.destinoId);
@@ -294,7 +566,7 @@ function createCrudRouter(jwtSecret) {
       if (!post) return res.status(404).json({ error: 'Publicación no encontrada.' });
       const index = post.respuestas.findIndex((reply) => String(reply.respuestaId) === req.params.respuestaId);
       if (index < 0) return res.status(404).json({ error: 'Respuesta no encontrada.' });
-      if (String(post.respuestas[index].usuarioId) !== String(req.currentUser._id)) {
+      if (String(post.respuestas[index].usuarioId) !== String(req.currentUser._id) && req.currentUser.rol !== 'admin') {
         return res.status(403).json({ error: 'Solo puedes eliminar tus propias respuestas.' });
       }
       post.respuestas.splice(index, 1);

@@ -18,6 +18,7 @@
 11. `package.json` de mobile tenía dependencias del servidor (express, mongoose, bcrypt…). Se quitaron.
 
 ## Funciones nuevas
+- Panel administrativo exclusivo con pantallas dedicadas para destinos, cuentas/roles, reservas, itinerarios, reseñas, foro y soporte; formularios guiados sin JSON, listas de opciones legibles, filtros por tipo/estado y selector de ubicación tocando el mapa. Permite crear cuentas con contraseña cifrada y elegir rol. Las eliminaciones requieren confirmación; la API impide que el admin activo se elimine a sí mismo o que se borre al último administrador. Permite subir fotos de perfiles y destinos a `backend/uploads/`.
 - Editar y eliminar **tus** publicaciones del foro; eliminar **tus** reseñas.
 - Búsqueda por calificación (★3+, ★4+, ★4.5+). Los filtros de tipo e intereses también incluyen los valores que existan en Atlas.
 - Deslizar hacia abajo en Explorar para recargar.

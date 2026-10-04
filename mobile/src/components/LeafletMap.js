@@ -7,7 +7,7 @@ import { buildMapHtml } from './leafletHtml';
 import { Btn } from './UI';
 import { colors } from '../theme';
 
-export default function LeafletMap({ points = [], me, route, dest, view = 'all', refitKey, onSelect, style }) {
+export default function LeafletMap({ points = [], me, route, dest, selection, view = 'all', refitKey, onSelect, onCoordinateSelect, style }) {
   const ref = useRef(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -20,15 +20,16 @@ export default function LeafletMap({ points = [], me, route, dest, view = 'all',
 
   useEffect(() => {
     if (!ready || !ref.current) return;
-    const state = { me, route, dest, view, refit: refitKey };
+    const state = { me, route, dest, selection, view, refit: refitKey };
     ref.current.injectJavaScript(`window.api && window.api.update(${JSON.stringify(state)}); true;`);
-  }, [ready, me, route, dest, view, refitKey]);
+  }, [ready, me, route, dest, selection, view, refitKey]);
 
   const onMessage = (event) => {
     let data;
     try { data = JSON.parse(event.nativeEvent.data); } catch { return; }
     if (data.mapReady) setReady(true);
     if (data.turismoDest) onSelect?.(data.turismoDest);
+    if (data.turismoCoordinates) onCoordinateSelect?.(data.turismoCoordinates);
     if (data.mapError) console.warn('Mapa:', data.mapError);
   };
 

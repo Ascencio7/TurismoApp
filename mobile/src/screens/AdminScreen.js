@@ -1,0 +1,927 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
+import { Btn, Chip, Section } from '../components/UI';
+import { crud, request, uploadImage } from '../services/api';
+import { useApp } from '../context/AppContext';
+import LeafletMap from '../components/LeafletMap';
+import { colors } from '../theme';
+
+const RESOURCES = [
+  { id: 'destinations', label: 'Destinos' },
+  { id: 'users', label: 'Usuarios' },
+  { id: 'bookings', label: 'Reservas' },
+  { id: 'itineraries', label: 'Itinerarios' },
+  { id: 'reviews', label: 'Reseñas' },
+  { id: 'forum_posts', label: 'Foro' },
+  { id: 'support_tickets', label: 'Soporte' },
+];
+
+const RESOURCE_ICONS = {
+  destinations: 'location',
+  users: 'people',
+  bookings: 'receipt',
+  itineraries: 'map',
+  reviews: 'star',
+  forum_posts: 'chatbubbles',
+  support_tickets: 'help-buoy',
+};
+
+const FILTER_DEFS = {
+  destinations: { label: 'Presupuesto', key: 'presupuesto', options: ['Económico', 'Moderado', 'Lujo'] },
+  users: { label: 'Tipo de cuenta', key: 'rol', options: ['usuario', 'guia', 'admin'] },
+  bookings: { label: 'Estado', key: 'estado', options: ['Pendiente', 'Confirmado', 'Cancelado'] },
+  itineraries: {
+    label: 'Fechas',
+    options: ['Próximos', 'En curso', 'Finalizados'],
+    matches: (record, range) => {
+      const now = Date.now();
+      const start = new Date(record.fechaInicio).getTime();
+      const end = new Date(record.fechaFin).getTime();
+      if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+      if (range === 'Próximos') return start > now;
+      if (range === 'En curso') return start <= now && end >= now;
+      return end < now;
+    },
+  },
+  reviews: { label: 'Calificación', key: 'calificacion', options: ['5', '4', '3', '2', '1'] },
+  forum_posts: { label: 'Categoría', key: 'categoria', options: ['Consejos', 'Preguntas', 'Experiencias', 'Recomendaciones'] },
+  support_tickets: { label: 'Estado', key: 'estado', options: ['Enviado', 'En revisión', 'Respondido'] },
+};
+
+const FIELD_DEFS = {
+  destinations: [
+    { key: 'nombre', label: 'Nombre del lugar', required: true },
+    { key: 'ciudad', label: 'Ciudad', required: true },
+    { key: 'descripcion', label: 'Descripción', multiline: true },
+    { key: 'tipoViaje', label: 'Tipos de viaje', commaList: true, placeholder: 'Playa, Aventura, Cultura' },
+    { key: 'intereses', label: 'Intereses', commaList: true, placeholder: 'Naturaleza, Gastronomía' },
+    { key: 'presupuesto', label: 'Presupuesto', select: ['Económico', 'Moderado', 'Lujo'] },
+    { key: 'ubicacionMapa', label: 'Ubicación del destino', mapCoordinates: true },
+    { key: 'alojamientosDraft', label: 'Alojamientos', offerList: 'alojamientos' },
+    { key: 'actividadesDraft', label: 'Actividades', offerList: 'actividades' },
+  ],
+  users: [
+    { key: 'nombreCompleto', label: 'Nombre completo', required: true },
+    { key: 'correo', label: 'Correo electrónico', required: true },
+    { key: 'password', label: 'Contraseña inicial', required: true, onlyCreate: true, secure: true, placeholder: 'Mínimo 6 caracteres' },
+    { key: 'rol', label: 'Tipo de cuenta', select: ['usuario', 'guia', 'admin'] },
+  ],
+  bookings: [
+    { key: 'usuarioId', label: 'Cuenta del viajero', selectAccounts: true, required: true },
+    { key: 'destinoId', label: 'Lugar asociado', selectDestinations: true },
+    { key: 'tipo', label: 'Tipo de reserva', select: ['Alojamiento', 'Actividad', 'Tour', 'Transporte'] },
+    { key: 'titulo', label: 'Servicio', required: true },
+    { key: 'fechaInicio', label: 'Fecha (AAAA-MM-DD)', placeholder: '2026-12-31' },
+    { key: 'precioTotal', label: 'Precio total', number: true },
+    { key: 'estado', label: 'Estado', select: ['Pendiente', 'Confirmado', 'Cancelado'] },
+  ],
+  itineraries: [
+    { key: 'usuarioId', label: 'Cuenta del viajero', selectAccounts: true, required: true },
+    { key: 'titulo', label: 'Nombre del itinerario', required: true },
+    { key: 'descripcion', label: 'Descripción', multiline: true },
+    { key: 'fechaInicio', label: 'Fecha de inicio (AAAA-MM-DD)' },
+    { key: 'fechaFin', label: 'Fecha de fin (AAAA-MM-DD)' },
+  ],
+  reviews: [
+    { key: 'usuarioId', label: 'Cuenta del viajero', selectAccounts: true, required: true },
+    { key: 'destinoId', label: 'Lugar reseñado', selectDestinations: true, required: true },
+    { key: 'calificacion', label: 'Calificación', select: ['1', '2', '3', '4', '5'], number: true },
+    { key: 'comentario', label: 'Comentario', multiline: true },
+    { key: 'tipoViajero', label: 'Tipo de viajero', select: ['Pareja', 'Familia', 'Mochilero', 'Solo', 'Amigos'] },
+    { key: 'temporada', label: 'Temporada', select: ['Temporada Alta', 'Temporada Baja'] },
+    { key: 'tipoPresupuesto', label: 'Presupuesto', select: ['Económico', 'Moderado', 'Lujo'] },
+  ],
+  forum_posts: [
+    { key: 'usuarioId', label: 'Cuenta del autor', selectAccounts: true, required: true },
+    { key: 'titulo', label: 'Título', required: true },
+    { key: 'contenido', label: 'Publicación', multiline: true, required: true },
+    { key: 'categoria', label: 'Categoría', select: ['Consejos', 'Preguntas', 'Experiencias', 'Recomendaciones'] },
+  ],
+  support_tickets: [
+    { key: 'usuarioId', label: 'Cuenta del viajero', selectAccounts: true, required: true },
+    { key: 'asunto', label: 'Asunto', required: true },
+    { key: 'mensaje', label: 'Mensaje', multiline: true, required: true },
+    { key: 'estado', label: 'Estado', select: ['Enviado', 'En revisión', 'Respondido'] },
+    { key: 'respuesta', label: 'Respuesta al usuario', multiline: true },
+  ],
+};
+
+const DEFAULTS = {
+  destinations: { nombre: '', ciudad: '', pais: 'El Salvador', descripcion: '', tipoViaje: [], intereses: [], ubicacion: { type: 'Point', coordinates: [-89.19, 13.69] }, imagenes: [], presupuesto: 'Económico', promedioCalificacion: 0, cantidadCalificaciones: 0, alojamientos: [], actividades: [] },
+  users: { nombreCompleto: '', correo: '', rol: 'usuario', password: '' },
+  bookings: { tipo: 'Actividad', titulo: '', fechaInicio: new Date().toISOString(), precioTotal: 0, estado: 'Pendiente' },
+  itineraries: { titulo: '', descripcion: '', fechaInicio: new Date().toISOString(), fechaFin: new Date().toISOString(), dias: [] },
+  reviews: { calificacion: 5, comentario: '', tipoViajero: 'Solo', temporada: 'Temporada Alta', tipoPresupuesto: 'Moderado', pros: [], contras: [] },
+  forum_posts: { titulo: '', contenido: '', categoria: 'Consejos', respuestas: [] },
+  support_tickets: { asunto: '', mensaje: '', estado: 'Enviado', respuesta: '' },
+};
+
+const optionForRecord = (record, resource, field) => {
+  if (field.key === 'calificacion') return String(record.calificacion ?? '5');
+  if (field.mapCoordinates) return '';
+  if (field.offerList) return (record?.[field.offerList] || []).map((offer) => ({ nombre: String(offer.nombre || ''), precio: String(offer.precio ?? '') }));
+  if (field.key === 'alojamientosText') return (record.alojamientos || []).map((offer) => `${offer.nombre}:${offer.precio}`).join(', ');
+  if (field.key === 'actividadesText') return (record.actividades || []).map((offer) => `${offer.nombre}:${offer.precio}`).join(', ');
+  const value = record[field.key];
+  return field.commaList ? (value || []).join(', ') : value == null ? '' : String(value);
+};
+
+const formForRecord = (resource, record) => {
+  const form = Object.fromEntries(FIELD_DEFS[resource].map((field) => [field.key, optionForRecord(record, resource, field)]));
+  if (resource === 'destinations') {
+    const [lon, lat] = record?.ubicacion?.coordinates || DEFAULTS.destinations.ubicacion.coordinates;
+    form.latitud = String(lat);
+    form.longitud = String(lon);
+  }
+  return form;
+};
+
+const toPayload = (resource, form, original) => {
+  const result = { ...DEFAULTS[resource], ...(original || {}) };
+  for (const field of FIELD_DEFS[resource]) {
+    const raw = form[field.key] ?? '';
+    if (field.mapCoordinates) continue;
+    if (field.key === 'latitud' || field.key === 'longitud') continue;
+    if (field.offerList) {
+      result[field.offerList] = (Array.isArray(raw) ? raw : [])
+        .map((offer) => ({ nombre: String(offer.nombre || '').trim(), precio: String(offer.precio ?? '').trim() }))
+        .filter((offer) => offer.nombre || offer.precio)
+        .map((offer) => {
+          const precio = Number(offer.precio);
+          if (!offer.nombre || !offer.precio || !Number.isFinite(precio) || precio < 0) {
+            throw new Error(`Completa el nombre y un precio válido en ${field.label.toLocaleLowerCase()}.`);
+          }
+          return { nombre: offer.nombre, precio };
+        });
+      continue;
+    }
+    if (field.commaList) {
+      result[field.key] = String(raw).split(',').map((value) => value.trim()).filter(Boolean);
+    } else if (field.number) {
+      if (raw !== '') {
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed)) throw new Error(`${field.label} debe ser un número.`);
+        result[field.key] = parsed;
+      }
+    } else if (raw !== '' || field.required || field.select) {
+      result[field.key] = field.number && raw !== '' ? Number(raw) : raw;
+    }
+  }
+  if (resource === 'destinations') {
+    const lat = Number(form.latitud);
+    const lon = Number(form.longitud);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      throw new Error('Revisa las coordenadas: latitud entre -90 y 90, longitud entre -180 y 180.');
+    }
+    result.ubicacion = { type: 'Point', coordinates: [lon, lat] };
+  }
+  return result;
+};
+
+const describeRecord = (record, resource) => {
+  if (resource === 'users') return `${record.correo || ''} · ${record.rol || 'usuario'}`;
+  if (resource === 'destinations') return `${record.ciudad || ''} · ${record.pais || ''}`;
+  if (resource === 'bookings') return `${record.titulo || ''} · ${record.estado || ''}`;
+  if (resource === 'itineraries') return record.titulo || '';
+  if (resource === 'reviews') return `${record.calificacion || ''} ★ · ${record.comentario || ''}`;
+  if (resource === 'forum_posts') return record.contenido || '';
+  return `${record.asunto || ''} · ${record.estado || ''}`;
+};
+
+function recordName(record, resource) {
+  if (resource === 'users') return record.nombreCompleto || record.correo || 'Usuario';
+  if (resource === 'destinations') return record.nombre || 'Destino';
+  if (resource === 'bookings') return record.titulo || 'Reserva';
+  if (resource === 'itineraries') return record.titulo || 'Itinerario';
+  if (resource === 'reviews') return record.titulo || 'Reseña';
+  if (resource === 'forum_posts') return record.titulo || 'Publicación';
+  return record.asunto || 'Consulta';
+}
+
+export default function AdminScreen({ navigation, initialResource = null }) {
+  const { user, logout, uploadProfilePhoto } = useApp();
+  const insets = useSafeAreaInsets();
+  const isDashboard = !initialResource;
+  const [resource, setResource] = useState(initialResource || 'destinations');
+  const [records, setRecords] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [destinations, setDestinations] = useState([]);
+  const [filter, setFilter] = useState('');
+  const [filterValue, setFilterValue] = useState('');
+  const [choiceSearch, setChoiceSearch] = useState({});
+  const [skip, setSkip] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [editorVisible, setEditorVisible] = useState(false);
+  const [form, setForm] = useState({});
+  const [editingId, setEditingId] = useState(null);
+  const [editingRecord, setEditingRecord] = useState(null);
+  const [pendingPhotos, setPendingPhotos] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [uploadingId, setUploadingId] = useState(null);
+  const [expandedChoiceField, setExpandedChoiceField] = useState(null);
+  const [mapPickerVisible, setMapPickerVisible] = useState(false);
+  const [pickedCoordinate, setPickedCoordinate] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    if (initialResource) {
+      setResource(initialResource);
+      navigation.setOptions({ title: RESOURCES.find((item) => item.id === initialResource)?.label || 'Gestión' });
+    }
+  }, [initialResource, navigation]);
+
+  useEffect(() => {
+    if (isDashboard) return;
+    (async () => {
+      try {
+        const token = await AsyncStorage.getItem('token');
+        const [userRecords, destinationRecords] = await Promise.all([
+          request('/admin/users?limit=100', {}, token),
+          crud('destinations', token).list('?limit=100'),
+        ]);
+        setAccounts(userRecords);
+        setDestinations(destinationRecords);
+      } catch (error) {
+        Alert.alert('No se pudieron cargar las opciones', error.message);
+      }
+    })();
+  }, [isDashboard]);
+
+  const loadRecords = useCallback(async (append = false) => {
+    setLoading(true);
+    try {
+      const token = await AsyncStorage.getItem('token');
+      if (!token) throw new Error('La sesión expiró. Inicia sesión de nuevo.');
+      const offset = append ? skip : 0;
+      const path = resource === 'users'
+        ? `/admin/users?limit=50&skip=${offset}`
+        : `/${resource}?limit=50&skip=${offset}`;
+      const nextRecords = await request(path, {}, token);
+      setRecords((current) => append ? [...current, ...nextRecords] : nextRecords);
+      setSkip(offset + nextRecords.length);
+      setHasMore(nextRecords.length === 50);
+    } catch (error) {
+      Alert.alert('No se pudieron cargar los datos', error.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [resource, skip]);
+
+  useEffect(() => {
+    if (isDashboard) return;
+    setRecords([]);
+    setSkip(0);
+    setFilter('');
+    setFilterValue('');
+    loadRecords(false);
+  }, [resource, isDashboard]);
+
+  const visibleRecords = useMemo(() => {
+    const query = filter.trim().toLocaleLowerCase();
+    const filterDefinition = FILTER_DEFS[resource];
+    return records.filter((record) => {
+      const textMatches = !query || `${recordName(record, resource)} ${describeRecord(record, resource)} ${record._id}`.toLocaleLowerCase().includes(query);
+      const optionMatches = !filterValue || !filterDefinition || (filterDefinition.matches
+        ? filterDefinition.matches(record, filterValue)
+        : String(record[filterDefinition.key]) === filterValue);
+      return textMatches && optionMatches;
+    });
+  }, [records, filter, filterValue, resource]);
+
+  const openCreate = () => {
+    const defaults = { ...DEFAULTS[resource] };
+    if (resource !== 'destinations' && resource !== 'users' && accounts[0]) defaults.usuarioId = accounts[0]._id;
+    const initialForm = formForRecord(resource, defaults);
+    if (resource === 'users') initialForm.password = '';
+    if (resource === 'destinations') setPickedCoordinate({ lat: defaults.ubicacion.coordinates[1], lon: defaults.ubicacion.coordinates[0] });
+    setEditingId(null);
+    setEditingRecord(null);
+    setPendingPhotos([]);
+    setForm(initialForm);
+    setExpandedChoiceField(null);
+    setShowPassword(false);
+    setEditorVisible(true);
+  };
+
+  const openEdit = (record) => {
+    const initialForm = formForRecord(resource, record);
+    if (resource === 'users') initialForm.password = '';
+    if (resource === 'destinations') {
+      const [lon, lat] = record.ubicacion?.coordinates || [-89.19, 13.69];
+      setPickedCoordinate({ lat, lon });
+    }
+    setEditingId(record._id);
+    setEditingRecord(record);
+    setPendingPhotos([]);
+    setForm(initialForm);
+    setExpandedChoiceField(null);
+    setShowPassword(false);
+    setEditorVisible(true);
+  };
+
+  const saveRecord = async () => {
+    let payload;
+    try {
+      payload = toPayload(resource, form, editingRecord);
+    } catch (error) {
+      Alert.alert('Revisa los datos', error.message);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const token = await AsyncStorage.getItem('token');
+      let savedRecord;
+      if (resource === 'users') {
+        if (editingId) {
+          const { password: _password, ...updates } = payload;
+          savedRecord = await request(`/admin/users/${editingId}`, { method: 'PATCH', body: JSON.stringify(updates) }, token);
+        } else {
+          savedRecord = await request('/admin/users', { method: 'POST', body: JSON.stringify(payload) }, token);
+        }
+      } else {
+        const api = crud(resource, token);
+        if (editingId) savedRecord = await api.update(editingId, payload);
+        else savedRecord = await api.create(payload);
+      }
+      if (resource === 'destinations' && pendingPhotos.length) {
+        for (const asset of pendingPhotos) {
+          const uploadResult = await uploadImage(`/admin/destinations/${savedRecord._id}/photos`, asset, token);
+          savedRecord.imagenes = uploadResult.imagenes;
+        }
+      }
+      if (resource === 'users' && pendingPhotos.length) {
+        if (String(savedRecord._id) === String(user?.id)) {
+          const updatedUser = await uploadProfilePhoto(pendingPhotos[0]);
+          savedRecord.fotoPerfil = updatedUser.photo;
+        } else {
+          const uploaded = await uploadImage(`/admin/users/${savedRecord._id}/photo`, pendingPhotos[0], token);
+          savedRecord.fotoPerfil = uploaded.fotoPerfil;
+        }
+      }
+      setEditorVisible(false);
+      setPendingPhotos([]);
+      setChoiceSearch({});
+      await loadRecords(false);
+      if (resource === 'users' && savedRecord) {
+        setAccounts((current) => editingId
+          ? current.map((item) => item._id === savedRecord._id ? { ...item, ...savedRecord } : item)
+          : [savedRecord, ...current]);
+      }
+      if (resource === 'destinations' && savedRecord) setDestinations((current) => current.map((item) => item._id === savedRecord._id ? { ...item, ...savedRecord } : item));
+      Alert.alert('Guardado', 'Los cambios se guardaron correctamente.');
+    } catch (error) {
+      Alert.alert('No se pudo guardar', error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteRecord = (record) => {
+    if (resource === 'users' && String(record._id) === String(user?.id)) {
+      Alert.alert('No puedes eliminar tu cuenta', 'Por seguridad, la cuenta de administrador con la que iniciaste sesión no se puede eliminar desde aquí.');
+      return;
+    }
+    Alert.alert('Eliminar registro', `¿Eliminar “${recordName(record, resource)}”? Esta acción no se puede deshacer.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Eliminar',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const token = await AsyncStorage.getItem('token');
+            if (resource === 'users') await request(`/admin/users/${record._id}`, { method: 'DELETE' }, token);
+            else await crud(resource, token).remove(record._id);
+            setRecords((current) => current.filter((item) => item._id !== record._id));
+            if (resource === 'users') setAccounts((current) => current.filter((item) => item._id !== record._id));
+          } catch (error) {
+            Alert.alert('No se pudo eliminar', error.message);
+          }
+        },
+      },
+    ]);
+  };
+
+  const choosePhotos = async (multiple) => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Permiso requerido', 'Permite el acceso a tus fotos para elegir una imagen.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: multiple,
+      selectionLimit: multiple ? 8 : 1,
+      quality: 0.82,
+    });
+    if (!result.canceled) setPendingPhotos(multiple ? result.assets : result.assets.slice(0, 1));
+  };
+
+  const uploadPhotoForRecord = async (record, targetResource) => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Permiso requerido', 'Permite el acceso a tus fotos para elegir una imagen.');
+      return;
+    }
+    const multiple = targetResource === 'destinations';
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: multiple,
+      selectionLimit: multiple ? 8 : 1,
+      quality: 0.82,
+    });
+    if (result.canceled) return;
+
+    setUploadingId(record._id);
+    try {
+      const token = await AsyncStorage.getItem('token');
+      let updated;
+      if (targetResource === 'users') {
+        let photoUrl;
+        if (String(record._id) === String(user?.id)) {
+          const updatedUser = await uploadProfilePhoto(result.assets[0]);
+          photoUrl = updatedUser.photo;
+        } else {
+          const data = await uploadImage(`/admin/users/${record._id}/photo`, result.assets[0], token);
+          photoUrl = data.fotoPerfil;
+        }
+        updated = { ...record, fotoPerfil: photoUrl };
+        setRecords((current) => current.map((item) => item._id === record._id ? updated : item));
+        setAccounts((current) => current.map((item) => item._id === record._id ? updated : item));
+      } else {
+        updated = record;
+        for (const asset of result.assets) {
+          const data = await uploadImage(`/admin/destinations/${record._id}/photos`, asset, token);
+          updated = { ...updated, imagenes: data.imagenes };
+        }
+        setRecords((current) => current.map((item) => item._id === record._id ? updated : item));
+        setDestinations((current) => current.map((item) => item._id === record._id ? updated : item));
+      }
+    } catch (error) {
+      Alert.alert('No se pudo guardar la foto', error.message);
+    } finally {
+      setUploadingId(null);
+    }
+  };
+
+  const handleLogout = () => Alert.alert('Cerrar sesión', '¿Quieres salir de la cuenta de administrador?', [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: 'Cerrar sesión', style: 'destructive', onPress: logout },
+  ]);
+
+  return (
+    <View style={s.page}>
+      {isDashboard && (
+        <View style={[s.header, { paddingTop: insets.top + 12 }]}>
+          <View>
+            <Text style={s.heading}>¡Hola, {(user?.name || user?.nombreCompleto || 'Admin').split(' ')[0]}!</Text>
+            <Text style={s.subheading}>¿Qué quieres gestionar hoy?</Text>
+          </View>
+          <TouchableOpacity style={s.profileButton} onPress={() => navigation.navigate('AdminProfile')}>
+            {user?.photo
+              ? <Image source={{ uri: user.photo }} style={s.headerAvatar} />
+              : <Ionicons name="person-circle-outline" size={30} color="#fff" />}
+          </TouchableOpacity>
+          <TouchableOpacity style={s.headerButton} onPress={handleLogout}>
+            <Ionicons name="log-out-outline" size={24} color="#fff" />
+          </TouchableOpacity>
+        </View>
+      )}
+      <ScrollView style={s.content} contentContainerStyle={[s.contentInner, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
+        {isDashboard ? (
+          <>
+            <View style={s.welcomeCard}>
+              <View style={s.welcomeIcon}><Ionicons name="shield-checkmark" size={24} color={colors.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.welcomeTitle}>Centro de gestión</Text>
+                <Text style={s.muted}>Elige un área para ver y administrar sus registros.</Text>
+              </View>
+            </View>
+            <Section title="¿Qué deseas administrar?">
+              <View style={s.resourcesGrid}>
+                {RESOURCES.map((item) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={s.resourceTile}
+                    onPress={() => navigation.navigate('AdminResource', { resource: item.id })}
+                    accessibilityRole="button"
+                  >
+                    <View style={s.resourceIcon}>
+                      <Ionicons name={RESOURCE_ICONS[item.id]} size={21} color={colors.primary} />
+                    </View>
+                    <Text style={s.resourceLabel}>{item.label}</Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </Section>
+          </>
+        ) : (
+          <View style={s.resourceIntro}>
+            <View style={s.welcomeIcon}><Ionicons name={RESOURCE_ICONS[resource]} size={24} color={colors.primary} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.welcomeTitle}>{RESOURCES.find((item) => item.id === resource)?.label}</Text>
+              <Text style={s.muted}>Busca un registro o crea uno nuevo. Toca “Editar” para cambiar sus datos.</Text>
+            </View>
+          </View>
+        )}
+        {!isDashboard && <Section title="Registros">
+          <View style={s.actions}>
+            <Text style={s.count}>{loading ? 'Cargando…' : `${visibleRecords.length}${visibleRecords.length !== records.length ? ` de ${records.length}` : ''} registros cargados`}</Text>
+            <TouchableOpacity onPress={() => loadRecords(false)} accessibilityRole="button" accessibilityLabel="Actualizar lista">
+              <Ionicons name="refresh" size={21} color={colors.primary} />
+            </TouchableOpacity>
+          </View>
+          <TextInput
+            style={s.search}
+            placeholder={resource === 'users' ? 'Buscar por nombre, correo o tipo de cuenta' : resource === 'destinations' ? 'Buscar por nombre, ciudad o país' : 'Buscar por nombre o contenido'}
+            value={filter}
+            onChangeText={setFilter}
+            autoCapitalize="none"
+          />
+          {resource !== 'users' && (
+            <Btn title={`＋ Nuevo ${resource === 'destinations' ? 'destino' : RESOURCES.find((item) => item.id === resource)?.label.toLocaleLowerCase().replace(/s$/, '')}`} onPress={openCreate} style={s.createButton} />
+          )}
+          {resource === 'users' && (
+            <Btn title="＋ Crear cuenta nueva" onPress={openCreate} style={s.createButton} />
+          )}
+          {FILTER_DEFS[resource] && (
+            <View style={s.filterSection}>
+              <Text style={s.filterLabel}>Filtrar por {FILTER_DEFS[resource].label.toLocaleLowerCase()}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <Chip label="Todos" active={!filterValue} onPress={() => setFilterValue('')} />
+                {FILTER_DEFS[resource].options.map((option) => (
+                  <Chip
+                    key={option}
+                    label={resource === 'reviews' ? `${option} ★` : option}
+                    active={filterValue === option}
+                    onPress={() => setFilterValue((current) => current === option ? '' : option)}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          )}
+          {!loading && visibleRecords.length === 0 && (
+            <Text style={s.empty}>No hay registros para mostrar.</Text>
+          )}
+          {visibleRecords.map((record) => (
+            <View key={record._id} style={s.card}>
+              <View style={s.recordHead}>
+                {resource === 'users' && record.fotoPerfil
+                  ? <Image source={{ uri: record.fotoPerfil }} style={s.avatar} />
+                  : <View style={s.recordIcon}><Ionicons name={RESOURCE_ICONS[resource]} size={20} color={colors.primary} /></View>}
+                <View style={{ flex: 1 }}>
+                  <Text style={s.cardTitle}>{recordName(record, resource)}</Text>
+                  <Text style={s.cardDetail} numberOfLines={3}>{describeRecord(record, resource)}</Text>
+                </View>
+              </View>
+              {resource === 'destinations' && (record.imagenes || []).length > 0 && (
+                <ScrollView horizontal style={s.recordPhotos}>
+                  {record.imagenes.map((uri) => <Image key={uri} source={{ uri }} style={s.thumbnail} />)}
+                </ScrollView>
+              )}
+              <View style={s.cardActions}>
+                {(resource === 'users' || resource === 'destinations') && (
+                  <TouchableOpacity
+                    style={s.actionButton}
+                    onPress={() => uploadPhotoForRecord(record, resource)}
+                    disabled={uploadingId === record._id}
+                  >
+                    <Ionicons name="camera-outline" size={18} color={colors.primary} />
+                    <Text style={s.actionText}>{uploadingId === record._id ? 'Subiendo…' : 'Foto'}</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity style={s.actionButton} onPress={() => openEdit(record)}>
+                  <Ionicons name="create-outline" size={18} color={colors.primary} />
+                  <Text style={s.actionText}>Editar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={s.actionButton} onPress={() => deleteRecord(record)}>
+                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                  <Text style={[s.actionText, { color: colors.danger }]}>
+                    {resource === 'users' && String(record._id) === String(user?.id) ? 'Tu cuenta' : 'Eliminar'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+          {hasMore && (
+            <Btn title={loading ? 'Cargando…' : 'Cargar más'} kind="ghost" onPress={() => loadRecords(true)} disabled={loading} />
+          )}
+        </Section>}
+      </ScrollView>
+
+      <Modal visible={editorVisible} animationType="slide" onRequestClose={() => setEditorVisible(false)}>
+        <View style={s.modal}>
+          <View style={s.modalHeader}>
+            <TouchableOpacity onPress={() => setEditorVisible(false)} disabled={saving} style={s.modalClose}>
+              <Ionicons name="close" size={24} color={colors.text} />
+            </TouchableOpacity>
+            <Text style={s.modalTitle}>{editingId
+              ? `Editar ${resource === 'users' ? 'usuario' : RESOURCES.find((item) => item.id === resource)?.label.toLocaleLowerCase()}`
+              : `Nuevo ${resource === 'destinations' ? 'destino' : resource === 'users' ? 'usuario' : RESOURCES.find((item) => item.id === resource)?.label.toLocaleLowerCase()}`}</Text>
+          </View>
+          <Text style={s.muted}>Completa los campos marcados con *. Agrega cada alojamiento o actividad en su propia fila.</Text>
+          <ScrollView style={s.formScroll} keyboardShouldPersistTaps="handled">
+          {FIELD_DEFS[resource].map((field) => {
+            if (field.onlyCreate && editingId) return null;
+            const choices = field.select
+              ? field.select.map((option) => ({ label: option, value: option }))
+              : field.selectAccounts
+                ? accounts
+                  .filter((account) => `${account.nombreCompleto} ${account.correo}`.toLocaleLowerCase().includes((choiceSearch[field.key] || '').toLocaleLowerCase()))
+                  .slice(0, 30)
+                  .map((account) => ({ label: `${account.nombreCompleto} · ${account.correo}`, value: account._id }))
+                : field.selectDestinations
+                  ? destinations
+                    .filter((destination) => `${destination.nombre} ${destination.ciudad}`.toLocaleLowerCase().includes((choiceSearch[field.key] || '').toLocaleLowerCase()))
+                    .slice(0, 30)
+                    .map((destination) => ({ label: `${destination.nombre} · ${destination.ciudad}`, value: destination._id }))
+                  : [];
+            const selectedChoice = choices.find((choice) => String(choice.value) === String(form[field.key]));
+            const coordinates = `${Number(form.latitud).toFixed(5)}, ${Number(form.longitud).toFixed(5)}`;
+            return (
+              <View key={field.key} style={s.field}>
+                <Text style={s.fieldLabel}>{field.label}{field.required ? ' *' : ''}</Text>
+                {field.mapCoordinates ? (
+                  <View style={s.locationCard}>
+                    <Text style={s.muted}>Toca el mapa para marcar dónde está el destino.</Text>
+                    <Text style={s.coordinateText}>Ubicación elegida: {coordinates}</Text>
+                    <TouchableOpacity style={s.mapPickerButton} onPress={() => setMapPickerVisible(true)}>
+                      <Ionicons name="map-outline" size={19} color={colors.primary} />
+                      <Text style={s.mapPickerButtonText}>Elegir ubicación en el mapa</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : field.offerList ? (
+                  <View style={s.offerList}>
+                    {(form[field.key] || []).map((offer, index) => (
+                      <View key={`${field.key}-${index}`} style={s.offerRow}>
+                        <TextInput
+                          style={[s.fieldInput, s.offerNameInput]}
+                          placeholder={field.offerList === 'alojamientos' ? 'Nombre del alojamiento' : 'Nombre de la actividad'}
+                          value={offer.nombre}
+                          onChangeText={(value) => setForm((current) => ({
+                            ...current,
+                            [field.key]: current[field.key].map((entry, entryIndex) => entryIndex === index ? { ...entry, nombre: value } : entry),
+                          }))}
+                        />
+                        <TextInput
+                          style={[s.fieldInput, s.offerPriceInput]}
+                          placeholder="Precio $"
+                          value={offer.precio}
+                          onChangeText={(value) => setForm((current) => ({
+                            ...current,
+                            [field.key]: current[field.key].map((entry, entryIndex) => entryIndex === index ? { ...entry, precio: value } : entry),
+                          }))}
+                          keyboardType="decimal-pad"
+                        />
+                        <TouchableOpacity
+                          style={s.removeOfferButton}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Quitar ${field.label.toLocaleLowerCase()}`}
+                          onPress={() => setForm((current) => ({
+                            ...current,
+                            [field.key]: current[field.key].filter((_, entryIndex) => entryIndex !== index),
+                          }))}
+                        >
+                          <Ionicons name="trash-outline" size={18} color={colors.danger} />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                    <TouchableOpacity
+                      style={s.addOfferButton}
+                      onPress={() => setForm((current) => ({ ...current, [field.key]: [...(current[field.key] || []), { nombre: '', precio: '' }] }))}
+                    >
+                      <Ionicons name="add-circle-outline" size={19} color={colors.primary} />
+                      <Text style={s.addOfferText}>Agregar {field.offerList === 'alojamientos' ? 'alojamiento' : 'actividad'}</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : field.secure ? (
+                  <View style={s.passwordInputRow}>
+                    <TextInput
+                      style={[s.fieldInput, s.passwordInput]}
+                      placeholder={field.placeholder || field.label}
+                      value={form[field.key] || ''}
+                      onChangeText={(value) => setForm((current) => ({ ...current, [field.key]: value }))}
+                      secureTextEntry={!showPassword}
+                      autoCapitalize="none"
+                      editable={!saving}
+                    />
+                    <TouchableOpacity
+                      style={s.passwordToggle}
+                      onPress={() => setShowPassword((current) => !current)}
+                      accessibilityRole="button"
+                      accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    >
+                      <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={21} color={colors.muted} />
+                    </TouchableOpacity>
+                  </View>
+                ) : field.select || field.selectAccounts || field.selectDestinations ? (
+                  <View>
+                    <TouchableOpacity
+                      style={s.selectButton}
+                      onPress={() => {
+                        setChoiceSearch((current) => ({ ...current, [field.key]: '' }));
+                        setExpandedChoiceField((current) => current === field.key ? null : field.key);
+                      }}
+                    >
+                      <Text style={selectedChoice ? s.selectValue : s.selectPlaceholder} numberOfLines={2}>
+                        {selectedChoice?.label || 'Selecciona una opción'}
+                      </Text>
+                      <Ionicons name={expandedChoiceField === field.key ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+                    </TouchableOpacity>
+                    {expandedChoiceField === field.key && (
+                      <View style={s.choicePanel}>
+                        {(field.selectAccounts || field.selectDestinations) && (
+                          <TextInput
+                            style={s.fieldInput}
+                            placeholder={field.selectAccounts ? 'Buscar por nombre o correo' : 'Buscar lugar por nombre o ciudad'}
+                            value={choiceSearch[field.key] || ''}
+                            onChangeText={(value) => setChoiceSearch((current) => ({ ...current, [field.key]: value }))}
+                          />
+                        )}
+                        <ScrollView nestedScrollEnabled style={s.choiceOptions} keyboardShouldPersistTaps="handled">
+                          {choices.map((option) => (
+                            <TouchableOpacity
+                              key={option.value}
+                              style={s.choiceRow}
+                              onPress={() => {
+                                setForm((current) => ({ ...current, [field.key]: option.value }));
+                                setExpandedChoiceField(null);
+                              }}
+                            >
+                              <Text style={s.choiceText}>{option.label}</Text>
+                              {String(form[field.key]) === String(option.value) && <Ionicons name="checkmark" size={19} color={colors.primary} />}
+                            </TouchableOpacity>
+                          ))}
+                          {choices.length === 0 && <Text style={s.emptyChoices}>No se encontraron opciones.</Text>}
+                        </ScrollView>
+                      </View>
+                    )}
+                  </View>
+                ) : (
+                  <TextInput
+                    style={[s.fieldInput, field.multiline && s.multilineInput]}
+                    placeholder={field.placeholder || field.label}
+                    value={form[field.key] || ''}
+                    onChangeText={(value) => setForm((current) => ({ ...current, [field.key]: value }))}
+                    keyboardType={field.number ? 'decimal-pad' : 'default'}
+                    multiline={!!field.multiline}
+                    autoCapitalize={field.key === 'correo' ? 'none' : 'sentences'}
+                    editable={!saving}
+                  />
+                )}
+              </View>
+            );
+          })}
+          {(resource === 'users' || resource === 'destinations') && (
+            <>
+              <Text style={s.photoHint}>Fotos JPG, PNG o WEBP · máximo 5 MB cada una</Text>
+              <Btn
+                title={pendingPhotos.length ? `${pendingPhotos.length} foto(s) seleccionada(s)` : resource === 'users' ? 'Elegir foto de perfil' : 'Elegir fotos del lugar'}
+                kind="ghost"
+                onPress={() => choosePhotos(resource === 'destinations')}
+                disabled={saving}
+                style={{ marginTop: 8 }}
+              />
+              <ScrollView horizontal style={s.previewList}>
+                {pendingPhotos.map((asset) => <Image key={asset.uri} source={{ uri: asset.uri }} style={s.photoPreview} />)}
+                {resource === 'users' && editingRecord?.fotoPerfil && !pendingPhotos.length && (
+                  <Image source={{ uri: editingRecord.fotoPerfil }} style={s.photoPreview} />
+                )}
+                {resource === 'destinations' && (editingRecord?.imagenes || []).map((uri) => (
+                  <Image key={uri} source={{ uri }} style={s.photoPreview} />
+                ))}
+              </ScrollView>
+            </>
+          )}
+          </ScrollView>
+          <View style={s.modalActions}>
+            <Btn title="Cancelar" kind="ghost" onPress={() => setEditorVisible(false)} disabled={saving} style={s.modalButton} />
+            <Btn title={saving ? 'Guardando…' : 'Guardar'} onPress={saveRecord} disabled={saving} style={s.modalButton} />
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={mapPickerVisible} animationType="slide" onRequestClose={() => setMapPickerVisible(false)}>
+        <View style={s.mapModal}>
+          <View style={s.mapModalHeader}>
+            <Text style={s.modalTitle}>Marca el destino</Text>
+            <Text style={s.muted}>Toca el mapa para colocar el marcador.</Text>
+          </View>
+          <LeafletMap
+            points={[]}
+            view="select"
+            selection={pickedCoordinate}
+            onCoordinateSelect={setPickedCoordinate}
+            style={s.mapView}
+          />
+          <View style={s.mapModalFooter}>
+            <Text style={s.coordinateText}>
+              {pickedCoordinate ? `${pickedCoordinate.lat.toFixed(5)}, ${pickedCoordinate.lon.toFixed(5)}` : 'Aún no has elegido un punto'}
+            </Text>
+            <View style={s.modalActions}>
+              <Btn title="Cancelar" kind="ghost" onPress={() => setMapPickerVisible(false)} style={s.modalButton} />
+              <Btn
+                title="Usar ubicación"
+                onPress={() => {
+                  if (!pickedCoordinate) return;
+                  setForm((current) => ({ ...current, latitud: String(pickedCoordinate.lat), longitud: String(pickedCoordinate.lon) }));
+                  setMapPickerVisible(false);
+                }}
+                disabled={!pickedCoordinate}
+                style={s.modalButton}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+export function AdminResourceScreen({ route, ...props }) {
+  return <AdminScreen {...props} initialResource={route?.params?.resource || 'destinations'} />;
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.bg },
+  header: { backgroundColor: colors.primary, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 22, flexDirection: 'row', alignItems: 'center', borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+  heading: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  subheading: { color: '#E1F3F3', fontSize: 12, marginTop: 2 },
+  profileButton: { padding: 4, marginLeft: 'auto' },
+  headerButton: { padding: 6, marginLeft: 6 },
+  headerAvatar: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: '#fff' },
+  content: { flex: 1 },
+  contentInner: { padding: 16, paddingBottom: 32 },
+  muted: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  welcomeCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 4 },
+  resourceIntro: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
+  welcomeIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  welcomeTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 2 },
+  resourcesGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 4 },
+  resourceTile: { width: '48.5%', minHeight: 86, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 11, marginBottom: 9, flexDirection: 'row', alignItems: 'center' },
+  resourceIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center', marginRight: 8 },
+  resourceLabel: { flex: 1, fontSize: 13, fontWeight: '700', color: colors.text },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
+  count: { color: colors.muted, fontSize: 13 },
+  search: { backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginTop: 10, color: colors.text },
+  filterSection: { marginTop: 12 },
+  filterLabel: { color: colors.text, fontSize: 13, fontWeight: '700', marginBottom: 4 },
+  createButton: { marginTop: 10 },
+  empty: { color: colors.muted, textAlign: 'center', paddingVertical: 22 },
+  card: { backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 13, marginTop: 10, shadowColor: '#102A43', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  recordHead: { flexDirection: 'row', alignItems: 'center' },
+  recordIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
+  avatar: { width: 46, height: 46, borderRadius: 23, marginRight: 11, backgroundColor: colors.border },
+  cardTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  cardDetail: { color: colors.muted, fontSize: 13, marginTop: 4 },
+  recordPhotos: { marginTop: 10 },
+  thumbnail: { width: 78, height: 66, borderRadius: 10, marginRight: 8, backgroundColor: colors.border },
+  cardActions: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 10, paddingTop: 8, flexDirection: 'row' },
+  actionButton: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4, paddingRight: 18 },
+  actionText: { color: colors.primary, fontSize: 13, fontWeight: '600', marginLeft: 4 },
+  modal: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: 46, paddingBottom: 14 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  modalClose: { padding: 5, marginRight: 7 },
+  modalTitle: { color: colors.text, fontSize: 20, fontWeight: '800', flex: 1 },
+  formScroll: { flex: 1, marginTop: 10 },
+  field: { marginBottom: 13 },
+  fieldLabel: { color: colors.text, fontWeight: '700', fontSize: 13, marginBottom: 6 },
+  fieldInput: { minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, color: colors.text },
+  passwordInputRow: { flexDirection: 'row', alignItems: 'center' },
+  passwordInput: { flex: 1 },
+  passwordToggle: { position: 'absolute', right: 12, padding: 6 },
+  multilineInput: { minHeight: 90, textAlignVertical: 'top' },
+  selectButton: { minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center' },
+  selectValue: { flex: 1, color: colors.text },
+  selectPlaceholder: { flex: 1, color: colors.muted },
+  choicePanel: { backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, padding: 8, marginTop: 6 },
+  choiceOptions: { maxHeight: 190 },
+  choiceRow: { minHeight: 42, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
+  choiceText: { flex: 1, color: colors.text, fontSize: 14 },
+  emptyChoices: { color: colors.muted, textAlign: 'center', padding: 14 },
+  locationCard: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12 },
+  offerList: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 8 },
+  offerRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  offerNameInput: { flex: 1, minWidth: 0 },
+  offerPriceInput: { width: 86, marginLeft: 6 },
+  removeOfferButton: { width: 34, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
+  addOfferButton: { flexDirection: 'row', alignItems: 'center', padding: 7 },
+  addOfferText: { color: colors.primary, fontSize: 13, fontWeight: '700', marginLeft: 6 },
+  coordinateText: { color: colors.muted, fontSize: 13, marginTop: 8 },
+  mapPickerButton: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.primary, marginTop: 10, justifyContent: 'center' },
+  mapPickerButtonText: { color: colors.primary, fontWeight: '700', marginLeft: 7 },
+  photoHint: { color: colors.muted, fontSize: 12, marginTop: 8 },
+  previewList: { marginTop: 8, flexGrow: 0 },
+  photoPreview: { width: 100, height: 90, borderRadius: 12, marginRight: 8, backgroundColor: colors.border },
+  modalActions: { flexDirection: 'row', marginTop: 12 },
+  modalButton: { flex: 1, marginHorizontal: 4 },
+  mapModal: { flex: 1, backgroundColor: colors.bg, paddingTop: 48 },
+  mapModalHeader: { paddingHorizontal: 18, paddingBottom: 12 },
+  mapView: { flex: 1 },
+  mapModalFooter: { backgroundColor: '#fff', paddingHorizontal: 14, paddingTop: 8, paddingBottom: 18, borderTopWidth: 1, borderColor: colors.border },
+});

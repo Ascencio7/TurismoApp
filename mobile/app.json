@@ -12,6 +12,12 @@
           "locationWhenInUsePermission": "Necesitamos tu ubicación para guiarte hasta los destinos y sugerirte los cercanos."
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Necesitamos acceso a tus fotos para actualizar perfiles y agregar imágenes a los destinos."
+        }
+      ],
       "expo-status-bar"
     ],
     "android": {

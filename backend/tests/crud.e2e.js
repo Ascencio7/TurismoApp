@@ -44,6 +44,17 @@ async function newUser(tag, extra = {}) {
   const b = await newUser('b');
   check('registro devuelve token', !!a.token);
   check('registro devuelve id de Mongo', !!a.user?.id);
+  await db.collection('users').updateOne({ correo: b.correo }, { $set: { passwordHash: 'Clave123!' } });
+  const legacyLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'Clave123!' });
+  const migratedUser = await db.collection('users').findOne({ correo: b.correo });
+  check('login migra passwordHash en texto a bcrypt', legacyLogin.status === 200 && /^\$2[aby]\$/.test(migratedUser?.passwordHash));
+  await db.collection('users').updateOne(
+    { correo: b.correo },
+    { $set: { password: 'ClaveAlterna123!' }, $unset: { passwordHash: '' } }
+  );
+  const legacyFieldLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'ClaveAlterna123!' });
+  const migratedLegacyField = await db.collection('users').findOne({ correo: b.correo });
+  check('login migra el campo password a passwordHash', legacyFieldLogin.status === 200 && /^\$2[aby]\$/.test(migratedLegacyField?.passwordHash) && !migratedLegacyField.password);
   const login = await call('POST', '/auth/login', { correo: a.correo, password: 'Clave123!' });
   check('login correcto', login.status === 200 && !!login.data.token);
   const badLogin = await call('POST', '/auth/login', { correo: a.correo, password: 'mala' });
@@ -52,6 +63,18 @@ async function newUser(tag, extra = {}) {
   const tb = b.token;
   const shortPass = await call('POST', '/auth/register', { nombre: 'x', correo: `x${Date.now()}@prueba.local`, password: '123' });
   check('contraseña corta → 400', shortPass.status === 400);
+  const unauthPassword = await call('PATCH', '/auth/password', { currentPassword: 'Clave123!', newPassword: 'ClaveNueva123!' });
+  check('cambiar contraseña sin sesión → 401', unauthPassword.status === 401);
+  const wrongCurrent = await call('PATCH', '/auth/password', { currentPassword: 'incorrecta', newPassword: 'ClaveNueva123!' }, tb);
+  check('cambiar contraseña con clave actual incorrecta → 400', wrongCurrent.status === 400);
+  const shortNew = await call('PATCH', '/auth/password', { currentPassword: 'Clave123!', newPassword: '123' }, tb);
+  check('nueva contraseña corta → 400', shortNew.status === 400);
+  const changedPassword = await call('PATCH', '/auth/password', { currentPassword: 'Clave123!', newPassword: 'ClaveNueva123!' }, tb);
+  check('cambiar contraseña autenticado', changedPassword.status === 200);
+  const oldPasswordLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'Clave123!' });
+  const newPasswordLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'ClaveNueva123!' });
+  check('la contraseña anterior deja de funcionar', oldPasswordLogin.status === 400);
+  check('la nueva contraseña permite iniciar sesión', newPasswordLogin.status === 200 && !!newPasswordLogin.data.token);
   const g = await newUser('guia', { rol: 'guia', preferencias: { categoriaPresupuesto: 'Lujo', intereses: ['Playas'] } });
   check('registro como guía guarda rol y preferencias', g.user?.role === 'guia' && g.user?.prefs?.categoriaPresupuesto === 'Lujo' && g.user?.prefs?.intereses?.[0] === 'Playas');
   const hacker = await newUser('admin', { rol: 'admin' });
@@ -68,7 +91,29 @@ async function newUser(tag, extra = {}) {
   console.log('\n# Destinos (admin)');
   const denied = await call('POST', '/destinations', { nombre: 'X' }, ta);
   check('usuario normal no puede crear destinos → 403', denied.status === 403);
+  check('usuario normal no puede listar cuentas de administración → 403', (await call('GET', '/admin/users', null, ta)).status === 403);
   await db.collection('users').updateOne({ correo: a.correo }, { $set: { rol: 'admin' } });
+  const adminUsers = await call('GET', '/admin/users', null, ta);
+  check('admin lista usuarios sin exponer contraseñas', adminUsers.status === 200 && adminUsers.data.some((u) => u.correo === b.correo) && adminUsers.data.every((u) => !u.passwordHash && !u.password));
+  const adminCreatedEmail = `admin_creado_${Date.now()}@prueba.local`;
+  created.users.push(adminCreatedEmail);
+  const adminCreated = await call('POST', '/admin/users', {
+    nombreCompleto: 'Cuenta creada por admin',
+    correo: adminCreatedEmail,
+    password: 'ClaveAdmin123!',
+    rol: 'guia',
+  }, ta);
+  const adminCreatedLogin = await call('POST', '/auth/login', { correo: adminCreatedEmail, password: 'ClaveAdmin123!' });
+  check('admin crea cuenta con contraseña cifrada y rol', adminCreated.status === 201 && adminCreated.data.rol === 'guia' && !adminCreated.data.passwordHash && adminCreatedLogin.status === 200);
+  check('admin no crea cuenta con contraseña corta', (await call('POST', '/admin/users', { nombreCompleto: 'Cuenta', correo: `corta_${Date.now()}@prueba.local`, password: '123' }, ta)).status === 400);
+  check('admin no crea cuenta con correo duplicado', (await call('POST', '/admin/users', { nombreCompleto: 'Cuenta', correo: b.correo, password: 'Clave123!' }, ta)).status === 409);
+  check('admin no puede eliminar su propia cuenta', (await call('DELETE', `/admin/users/${a.user.id}`, null, ta)).status === 400);
+  const deleteOtherUser = await call('DELETE', `/admin/users/${hacker.user.id}`, null, ta);
+  check('admin puede eliminar otra cuenta', deleteOtherUser.status === 200);
+  check('guía no puede subir foto de perfil como admin', (await call('POST', `/admin/users/${b.user.id}/photo`, null, g.token)).status === 403);
+  const roleUpdate = await call('PATCH', `/admin/users/${b.user.id}`, { rol: 'guia' }, ta);
+  check('admin cambia rol de usuario', roleUpdate.status === 200 && roleUpdate.data.rol === 'guia');
+  await call('PATCH', `/admin/users/${b.user.id}`, { rol: 'usuario' }, ta);
   const destBody = {
     nombre: 'Destino Prueba', descripcion: 'Creado por la prueba', pais: 'El Salvador', ciudad: 'Prueba City',
     tipoViaje: ['Aventura'], intereses: ['Playas'],
@@ -81,6 +126,7 @@ async function newUser(tag, extra = {}) {
   check('crear destino → 201', dc.status === 201, JSON.stringify(dc.data));
   const destId = dc.data?._id;
   created.destId = destId;
+  check('guía no puede subir fotos al panel admin', (await call('POST', `/admin/destinations/${destId}/photos`, null, g.token)).status === 403);
   check('guarda presupuesto/alojamientos/actividades', dc.data?.presupuesto === 'Económico' && dc.data?.alojamientos?.length === 1 && dc.data?.actividades?.length === 1);
   const invalid = await call('POST', '/destinations', { nombre: 'Sin datos' }, ta);
   check('destino inválido → 400 con details', invalid.status === 400 && !!invalid.data?.details);
@@ -94,7 +140,7 @@ async function newUser(tag, extra = {}) {
   check('guía agrega foto al destino', gPhoto.status === 200 && gPhoto.data.imagenes[0] === 'https://example.com/foto.jpg');
   const fav = await call('PATCH', '/auth/me', { favoritos: [destId, destId] }, tb);
   check('guardar favorito (sin duplicados)', fav.status === 200 && fav.data.favorites.length === 1 && fav.data.favorites[0] === destId);
-  const favLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'Clave123!' });
+  const favLogin = await call('POST', '/auth/login', { correo: b.correo, password: 'ClaveNueva123!' });
   check('login devuelve favoritos y preferencias guardados', favLogin.data.user.favorites[0] === destId && favLogin.data.user.prefs.categoriaPresupuesto === 'Moderado');
   const fCity = await call('GET', '/destinations?ciudad=prueba');
   check('filtro ?ciudad=', fCity.status === 200 && fCity.data.some((d) => d._id === destId));
@@ -119,13 +165,13 @@ async function newUser(tag, extra = {}) {
   check('listar publicaciones con nombre de autor', pl.status === 200 && pl.data.find((p) => p._id === postId)?.autorNombre === 'Prueba b');
   const pu = await call('PATCH', `/forum_posts/${postId}`, { contenido: 'Editado' }, tb);
   check('autor edita publicación', pu.status === 200 && pu.data.contenido === 'Editado');
-  const puOther = await call('PATCH', `/forum_posts/${postId}`, { contenido: 'Hack' }, ta);
+  const puOther = await call('PATCH', `/forum_posts/${postId}`, { contenido: 'Hack' }, g.token);
   check('otro usuario no puede editar → 404', puOther.status === 404);
-  const rp = await call('POST', `/forum_posts/${postId}/respuestas`, { comentario: 'Buena idea' }, ta);
+  const rp = await call('POST', `/forum_posts/${postId}/respuestas`, { comentario: 'Buena idea' }, g.token);
   check('responder publicación', rp.status === 201 && !!rp.data.respuestaId);
   const rdOther = await call('DELETE', `/forum_posts/${postId}/respuestas/${rp.data.respuestaId}`, null, tb);
   check('otro no borra respuesta ajena → 403', rdOther.status === 403);
-  const rd = await call('DELETE', `/forum_posts/${postId}/respuestas/${rp.data.respuestaId}`, null, ta);
+  const rd = await call('DELETE', `/forum_posts/${postId}/respuestas/${rp.data.respuestaId}`, null, g.token);
   check('autor borra su respuesta', rd.status === 200);
 
   console.log('\n# Reseñas');
@@ -151,7 +197,7 @@ async function newUser(tag, extra = {}) {
   const itId = ic.data?._id;
   const iu = await call('PATCH', `/itineraries/${itId}`, { dias: [{ numeroDia: 1, actividades: [{ destinoId: destId }] }, { numeroDia: 2, actividades: [] }] }, tb);
   check('agregar destino y día', iu.status === 200 && iu.data.dias.length === 2 && iu.data.dias[0].actividades.length === 1);
-  const iOther = await call('GET', `/itineraries/${itId}`, null, ta);
+  const iOther = await call('GET', `/itineraries/${itId}`, null, g.token);
   check('otro usuario no lo ve → 404', iOther.status === 404);
   const iPub = await call('GET', '/itineraries');
   check('listar sin sesión → 401', iPub.status === 401);
@@ -162,8 +208,12 @@ async function newUser(tag, extra = {}) {
   const bId = bc.data?._id;
   const bl = await call('GET', '/bookings', null, tb);
   check('listar mis reservas', bl.status === 200 && bl.data.some((x) => x._id === bId));
-  const blOther = await call('GET', '/bookings', null, ta);
+  const blOther = await call('GET', '/bookings', null, g.token);
   check('otro usuario no ve mis reservas', blOther.status === 200 && !blOther.data.some((x) => x._id === bId));
+  const blAdmin = await call('GET', '/bookings', null, ta);
+  check('admin consulta reservas de todas las cuentas', blAdmin.status === 200 && blAdmin.data.some((x) => x._id === bId));
+  const buAdmin = await call('PATCH', `/bookings/${bId}`, { estado: 'Confirmado' }, ta);
+  check('admin edita reserva de otra cuenta', buAdmin.status === 200 && buAdmin.data.estado === 'Confirmado');
   const bu = await call('PATCH', `/bookings/${bId}`, { estado: 'Cancelado' }, tb);
   check('cancelar reserva', bu.status === 200 && bu.data.estado === 'Cancelado');
   const bBad = await call('PATCH', `/bookings/${bId}`, { estado: 'Rarísimo' }, tb);
@@ -174,7 +224,7 @@ async function newUser(tag, extra = {}) {
   check('crear consulta (estado inicial Enviado)', tc.status === 201 && tc.data.estado === 'Enviado', JSON.stringify(tc.data));
   const tl = await call('GET', '/support_tickets', null, tb);
   check('listar mis consultas', tl.status === 200 && tl.data.some((t) => t._id === tc.data._id));
-  const tlOther = await call('GET', '/support_tickets', null, ta);
+  const tlOther = await call('GET', '/support_tickets', null, g.token);
   check('otro usuario no ve mis consultas', !tlOther.data.some((t) => t._id === tc.data._id));
   const tSelf = await call('PATCH', `/support_tickets/${tc.data._id}`, { estado: 'Respondido' }, tb);
   check('usuario no puede marcarla como respondida', tSelf.status === 200 && tSelf.data.estado === 'Enviado');
@@ -183,7 +233,7 @@ async function newUser(tag, extra = {}) {
   console.log('\n# Borrado');
   check('borrar reserva', (await call('DELETE', `/bookings/${bId}`, null, tb)).status === 200);
   check('borrar itinerario', (await call('DELETE', `/itineraries/${itId}`, null, tb)).status === 200);
-  check('otro no borra reseña ajena → 404', (await call('DELETE', `/reviews/${revId}`, null, ta)).status === 404);
+  check('otro no borra reseña ajena → 404', (await call('DELETE', `/reviews/${revId}`, null, g.token)).status === 404);
   check('borrar reseña', (await call('DELETE', `/reviews/${revId}`, null, tb)).status === 200);
   const dAfterDel = await call('GET', `/destinations/${destId}`);
   check('promedio vuelve a 0 sin reseñas', dAfterDel.data?.cantidadCalificaciones === 0);

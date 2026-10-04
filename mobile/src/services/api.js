@@ -1,10 +1,49 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { DESTINATIONS } from '../data/mock';
 
 // IP de la PC donde corre el backend. Se puede cambiar sin tocar código creando mobile/.env con:
 // EXPO_PUBLIC_API_URL=http://TU-IP:5000/api
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.123:5000/api';
 export const USE_MOCK = false;
+
+export async function uploadImage(path, asset, token) {
+  const formData = new FormData();
+  const fileName = asset.fileName || asset.uri?.split(/[\\/]/).pop()?.split('?')[0] || 'photo.jpg';
+  const contentType = asset.mimeType || 'image/jpeg';
+  if (Platform.OS === 'web' && asset.file) {
+    formData.append('photo', asset.file, fileName);
+  } else {
+    if (typeof asset.uri !== 'string' || !asset.uri) {
+      throw new Error('El selector no proporcionó una ruta de archivo compatible para subir la foto.');
+    }
+    formData.append('photo', {
+      uri: asset.uri,
+      name: fileName,
+      type: contentType,
+    });
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: formData,
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('La carga de la foto tardó demasiado. Inténtalo de nuevo.');
+    const detail = error instanceof Error && error.message ? ` Detalle: ${error.message}` : '';
+    throw new Error(`No se recibió respuesta del servidor (${API_BASE_URL}). Comprueba que el teléfono y la PC estén en la misma red Wi-Fi y que Windows permita conexiones al puerto 5000.${detail}`);
+  } finally {
+    clearTimeout(timeout);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `No se pudo subir la foto (${response.status}).`);
+  return data;
+}
 
 export async function request(path, options = {}, token) {
   const controller = new AbortController();
@@ -17,7 +56,7 @@ export async function request(path, options = {}, token) {
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
         ...(options.headers || {}),
       },
     });

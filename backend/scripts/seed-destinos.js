@@ -13,7 +13,8 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const mongoose = require('mongoose');
 const { Destination } = require('../models/crud');
 
-const DRY = process.argv.includes('--dry');
+const DRY = process.argv.some((arg) => arg === '--dry' || arg === '--dry-run')
+  || process.env.npm_config_dry_run === 'true';
 const point = (lat, lon) => ({ type: 'Point', coordinates: [lon, lat] });
 const o = (nombre, precio) => ({ nombre, precio });
 

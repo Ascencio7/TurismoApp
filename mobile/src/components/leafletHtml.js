@@ -55,7 +55,7 @@ try {
 
   // El WebView a veces mide 0 px al inicio: recalcular tamaño antes de encuadrar
   // Se guarda el último encuadre para repetirlo si cambia el tamaño (y el usuario no ha movido el mapa)
-  var lastFit = null, userMoved = false;
+  var lastFit = null, userMoved = false, selectionMode = false, selectionMarker = null;
   map.on('dragstart', function(){ userMoved = true; });
   function fit(b, opts){
     if (!b.length) return;
@@ -85,10 +85,18 @@ try {
   var meMarker = null, routeLine = null, routeCasing = null, goalMarker = null, lastView = null;
   var meIcon = L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [28, 28], iconAnchor: [14, 14] });
   var goalIcon = L.divIcon({ className: '', html: '<div class="goal"></div>', iconSize: [32, 32], iconAnchor: [16, 30] });
+  map.on('click', function (event) {
+    if (!selectionMode) return;
+    var point = { lat: event.latlng.lat, lon: event.latlng.lng };
+    if (!selectionMarker) selectionMarker = L.marker([point.lat, point.lon], { icon: goalIcon }).addTo(map);
+    else selectionMarker.setLatLng([point.lat, point.lon]);
+    send({ turismoCoordinates: point });
+  });
 
   window.api = {
     update: function (st) {
       st = st || {};
+      selectionMode = st.view === 'select';
       if (st.me) {
         if (!meMarker) meMarker = L.marker([st.me.lat, st.me.lon], { icon: meIcon, zIndexOffset: 1000 }).addTo(map);
         else meMarker.setLatLng([st.me.lat, st.me.lon]);
@@ -101,6 +109,8 @@ try {
       }
       if (goalMarker) { map.removeLayer(goalMarker); goalMarker = null; }
       if (st.dest) goalMarker = L.marker([st.dest.lat, st.dest.lon], { icon: goalIcon }).addTo(map).bindPopup(String(st.dest.name || 'Destino'));
+      if (selectionMarker) { map.removeLayer(selectionMarker); selectionMarker = null; }
+      if (st.selection) selectionMarker = L.marker([st.selection.lat, st.selection.lon], { icon: goalIcon }).addTo(map);
 
       // En modo ruta se ocultan los demás destinos para que se vea limpio
       if (st.view === 'route' || st.view === 'follow') { if (map.hasLayer(destLayer)) map.removeLayer(destLayer); }
@@ -108,7 +118,10 @@ try {
 
       var view = st.view || 'all';
       map.invalidateSize(false);
-      if (view === 'follow' && st.me) {
+      if (view === 'select') {
+        if (st.selection) map.setView([st.selection.lat, st.selection.lon], Math.max(map.getZoom(), 14));
+        else if (view !== lastView) map.setView([13.75, -88.9], 9);
+      } else if (view === 'follow' && st.me) {
         map.setView([st.me.lat, st.me.lon], Math.max(map.getZoom(), 17), { animate: true });
       } else if (view !== lastView || st.refit) {
         var b = [];

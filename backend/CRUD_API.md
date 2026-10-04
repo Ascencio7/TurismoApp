@@ -4,19 +4,26 @@ El servidor Express (`npm start`) expone estos recursos bajo `http://<IP-DE-LA-P
 
 | Recurso | Ruta | Lectura | Escritura |
 | --- | --- | --- | --- |
-| Publicaciones del foro | `/forum_posts` | Pública | Sesión requerida; solo el autor puede editar o borrar |
-| Reservas | `/bookings` | Solo registros propios; sesión requerida | Solo registros propios; sesión requerida |
-| Itinerarios | `/itineraries` | Solo registros propios; sesión requerida | Solo registros propios; sesión requerida |
-| Reseñas | `/reviews` | Pública | Sesión requerida; solo el autor puede editar o borrar |
+| Publicaciones del foro | `/forum_posts` | Pública | Sesión requerida; solo el autor o un admin puede editar o borrar |
+| Reservas | `/bookings` | Solo registros propios; admin ve todas | Solo registros propios; admin puede gestionar todas |
+| Itinerarios | `/itineraries` | Solo registros propios; admin ve todos | Solo registros propios; admin puede gestionar todos |
+| Reseñas | `/reviews` | Pública | Sesión requerida; solo el autor o un admin puede editar o borrar |
 | Destinos | `/destinations` | Pública | Sesión con rol `admin` o `guia` |
+| Consultas de soporte | `/support_tickets` | Solo registros propios; admin ve todas | Solo registros propios; admin puede gestionar todas |
+| Usuarios | `/admin/users` | Solo admin | Admin puede editar, asignar roles y eliminar otras cuentas; no puede eliminar su propia cuenta ni al último administrador |
 
 Cada recurso admite `GET /recurso`, `GET /recurso/:id`, `POST /recurso`, `PUT` o `PATCH /recurso/:id` y `DELETE /recurso/:id`. Las listas aceptan `?limit=N` (máximo 100). Las operaciones protegidas reciben `Authorization: Bearer <token>` usando el token de login existente. El servidor obtiene el `usuarioId` del token; no se debe enviar ese campo al crear ni se puede cambiar al actualizar.
+
+Las listas aceptan `?limit=N` (máximo 100) y `?skip=N` para paginar. Un admin puede asignar el propietario de un registro al crearlo; el propietario no se puede cambiar al actualizar.
 
 ## Novedades
 
 - **Login y registro** devuelven también `user.id` (el `_id` de Mongo). La app lo usa para mostrar Editar/Eliminar solo en lo propio.
 - `GET /api/auth/me` (con token) devuelve el usuario de la sesión, con `prefs` y `favorites`.
 - `PATCH /api/auth/me` guarda `{ nombre, preferencias: { tiposDeViaje, intereses, categoriaPresupuesto }, favoritos: [destinoId] }` (todo opcional).
+- `GET /api/admin/users?limit=50&skip=0` lista usuarios sin exponer contraseñas. `POST /api/admin/users` crea una cuenta con nombre, correo, contraseña inicial y rol (`usuario`, `guia` o `admin`); la contraseña se guarda con bcrypt. `PATCH /api/admin/users/:id` permite gestionar nombre, correo, rol, preferencias y favoritos. `DELETE /api/admin/users/:id` requiere confirmación en la app, bloquea la cuenta de la sesión actual y también impide eliminar al último administrador.
+- `POST /api/admin/users/:id/photo` y `POST /api/admin/destinations/:id/photos` reciben un archivo multipart `photo` (JPG, PNG o WEBP, máximo 5 MB) y solo aceptan administradores. Las imágenes se sirven desde `/uploads` y se guardan en `backend/uploads/` (directorio ignorado por Git; conservarlo en el servidor para mantener los enlaces).
+- Al iniciar sesión como admin, la app muestra un panel exclusivo con una pantalla dedicada para cada área. La ubicación de destinos se selecciona tocando el mapa, y las opciones de los formularios se eligen desde listas legibles.
 - `POST /api/auth/register` acepta además `rol` (`usuario` o `guia`; `admin` solo se asigna en Atlas) y `preferencias`.
 - Nuevo recurso `/support_tickets` (privado): `asunto`, `mensaje` obligatorios; `estado` y `respuesta` solo los cambia un admin.
 - **Publicaciones y reseñas** incluyen `autorNombre` (y cada respuesta del foro también).

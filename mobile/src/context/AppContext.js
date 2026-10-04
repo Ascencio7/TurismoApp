@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert } from 'react-native';
-import { API_BASE_URL, addForumReply, crud, getDestinations, getMe, isObjectId, request } from '../services/api';
+import { API_BASE_URL, addForumReply, crud, getDestinations, getMe, isObjectId, request, uploadImage } from '../services/api';
 
 const API_URL = `${API_BASE_URL}/auth`;
 
@@ -140,14 +140,18 @@ export function AppProvider({ children }) {
 
   // Guarda el usuario en memoria y en el teléfono, y aplica sus preferencias y favoritos de Atlas.
   const applyUser = async (userData) => {
-    setUser(userData);
+    const normalizedUser = {
+      ...userData,
+      photo: userData.photo || userData.fotoPerfil || '',
+    };
+    setUser(normalizedUser);
     setPrefs({
-      types: userData.prefs?.tiposDeViaje || [],
-      interests: userData.prefs?.intereses || [],
-      budget: budgetToApp(userData.prefs?.categoriaPresupuesto),
+      types: normalizedUser.prefs?.tiposDeViaje || [],
+      interests: normalizedUser.prefs?.intereses || [],
+      budget: budgetToApp(normalizedUser.prefs?.categoriaPresupuesto),
     });
-    setFavorites(userData.favorites || []);
-    await AsyncStorage.setItem('user_data', JSON.stringify(userData));
+    setFavorites(normalizedUser.favorites || []);
+    await AsyncStorage.setItem('user_data', JSON.stringify(normalizedUser));
   };
 
   const loadDestinations = async () => {
@@ -261,6 +265,25 @@ export function AppProvider({ children }) {
       }
       return 'No se pudo conectar con el servidor (Revisa tu red Wi-Fi o IP).';
     }
+  };
+
+  const changePassword = async (currentPassword, newPassword) => {
+    const token = await AsyncStorage.getItem('token');
+    if (!token) throw new Error('Inicia sesión para cambiar tu contraseña.');
+    return request('/auth/password', {
+      method: 'PATCH',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }, token);
+  };
+
+  const uploadProfilePhoto = async (asset) => {
+    if (!asset || !user?.id) throw new Error('No se encontró la cuenta para guardar la foto.');
+    const token = await AsyncStorage.getItem('token');
+    const result = await uploadImage(`/admin/users/${user.id}/photo`, asset, token);
+    const updatedUser = { ...user, photo: result.fotoPerfil };
+    setUser(updatedUser);
+    await AsyncStorage.setItem('user_data', JSON.stringify(updatedUser));
+    return updatedUser;
   };
 
   const logout = async () => {
@@ -436,7 +459,7 @@ export function AppProvider({ children }) {
   return (
     <Ctx.Provider value={{
       ready, user, destinations, dataSource, refresh, prefs, favorites, itineraries, reservations, reviews, posts, tickets,
-      register, login, logout, toggleFav, togglePref, setBudgetPref, addDestinationPhoto, removeDestinationPhoto, addItinerary, removeItinerary, addDay, addToDay, removeFromDay,
+      register, login, changePassword, uploadProfilePhoto, logout, toggleFav, togglePref, setBudgetPref, addDestinationPhoto, removeDestinationPhoto, addItinerary, removeItinerary, addDay, addToDay, removeFromDay,
       reserve, cancelReservation, addReview, removeReview, addPost, updatePost, removePost, replyPost, addTicket, ratingOf
     }}>
       {children}

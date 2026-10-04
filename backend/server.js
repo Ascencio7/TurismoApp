@@ -16,6 +16,7 @@ const createCrudRouter = require('./routes/crud');
 const app = express();
 app.use(express.json());
 app.use(cors());
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { fallthrough: false, dotfiles: 'deny' }));
 
 // Se remueve el fallback local para asegurar conexión exclusiva con Atlas
 const MONGO_URI = process.env.MONGO_URI;
@@ -53,6 +54,13 @@ const User = mongoose.model('User', userSchema);
 
 const PRESUPUESTOS = ['Económico', 'Moderado', 'Lujo'];
 const cleanList = (value) => (Array.isArray(value) ? value.map(String).map((v) => v.trim()).filter(Boolean).slice(0, 30) : []);
+const isBcryptHash = (value) => typeof value === 'string' && /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(value);
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const verifyPassword = (candidate, storedValue) => (
+  isBcryptHash(storedValue)
+    ? bcrypt.compare(candidate, storedValue)
+    : Promise.resolve(candidate === storedValue)
+);
 
 // Lo que la app recibe del usuario (nunca el passwordHash)
 const userPayload = (user) => ({
@@ -61,6 +69,7 @@ const userPayload = (user) => ({
   name: user.nombreCompleto,
   email: user.correo,
   role: user.rol,
+  photo: user.fotoPerfil || '',
   prefs: user.preferencias,
   favorites: (user.favoritos || []).map(String),
 });
@@ -88,7 +97,7 @@ app.use((req, res, next) => {
 
 // Endpoint POST /api/auth/register
 app.post('/api/auth/register', async (req, res) => {
-  console.log('Procesando petición en /api/auth/register:', req.body);
+  console.log('Procesando petición en /api/auth/register');
   try {
     const { nombre, correo, password, rol, preferencias } = req.body;
 
@@ -149,36 +158,75 @@ app.post('/api/auth/register', async (req, res) => {
 
 // Endpoint POST /api/auth/login
 app.post('/api/auth/login', async (req, res) => {
-  console.log('🔑 Procesando petición en /api/auth/login para:', req.body.correo);
+  console.log('Procesando petición en /api/auth/login');
   try {
     const { correo, password } = req.body;
 
-    if (!correo || !password) {
+    if (typeof correo !== 'string' || typeof password !== 'string' || !correo || !password) {
       return res.status(400).json({ error: 'Ingresa correo y contraseña.' });
     }
 
     const emailClean = correo.trim().toLowerCase();
-    const user = await User.findOne({ correo: emailClean });
+    const users = User.collection;
+    const user = await users.findOne({ correo: emailClean })
+      || await users.findOne({ correo: { $regex: `^${escapeRegex(emailClean)}$`, $options: 'i' } });
 
     if (!user) {
       return res.status(400).json({ error: 'Correo o contraseña incorrectos.' });
     }
 
-    const validPassword = await bcrypt.compare(password, user.passwordHash);
+    const storedPassword = user.passwordHash ?? user.password;
+    const validPassword = await verifyPassword(password, storedPassword);
     if (!validPassword) {
       return res.status(400).json({ error: 'Correo o contraseña incorrectos.' });
     }
 
+    // Migra contraseñas en texto o guardadas en el campo legado "password".
+    if (!isBcryptHash(storedPassword) || !user.passwordHash) {
+      const passwordHash = await bcrypt.hash(password, 10);
+      await users.updateOne(
+        { _id: user._id },
+        { $set: { passwordHash }, $unset: { password: '' } }
+      );
+      user.passwordHash = passwordHash;
+      delete user.password;
+    }
+
     const token = jwt.sign({ uid: user.uid, correo: user.correo }, JWT_SECRET, { expiresIn: '7d' });
 
-    console.log(`Sesión iniciada con éxito para: ${emailClean}`);
+    console.log('Sesión iniciada con éxito.');
     return res.json({
       token,
-      user: userPayload(user)
+      user: userPayload(User.hydrate(user))
     });
   } catch (error) {
     console.error('Error en login:', error);
     return res.status(500).json({ error: 'Error al iniciar sesión.' });
+  }
+});
+
+// Cambia la contraseña de la sesión actual después de verificar la contraseña vigente.
+app.patch('/api/auth/password', requireUser, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || !currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Ingresa tu contraseña actual y la nueva.' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 6 caracteres.' });
+    }
+
+    const validPassword = await verifyPassword(currentPassword, req.user.passwordHash);
+    if (!validPassword) {
+      return res.status(400).json({ error: 'La contraseña actual es incorrecta.' });
+    }
+
+    req.user.passwordHash = await bcrypt.hash(newPassword, 10);
+    await req.user.save();
+    return res.json({ message: 'La contraseña se actualizó correctamente.' });
+  } catch (error) {
+    console.error('Error al cambiar contraseña:', error);
+    return res.status(500).json({ error: 'No se pudo actualizar la contraseña.' });
   }
 });
 

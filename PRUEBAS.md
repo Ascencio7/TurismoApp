@@ -10,11 +10,11 @@ npm start          # en una terminal
 npm test           # en otra terminal
 ```
 
-Resultado: **61 OK, 0 fallos**. Cubre:
+Última ejecución anterior al cambio de contraseña: **61 OK, 0 fallos**. Se añadieron pruebas automáticas para el cambio de contraseña; aún no se han ejecutado contra una base de datos.
 
 | Área | Qué se prueba |
 |---|---|
-| Autenticación | registro, login, clave incorrecta, contraseña corta, registro como guía, nadie puede registrarse como admin |
+| Autenticación | registro, login, clave incorrecta, cambio de contraseña verificando la actual, contraseña corta, registro como guía, nadie puede registrarse como admin |
 | Perfil | ver perfil, guardar preferencias, guardar favoritos (sin duplicados), favoritos con id inválido |
 | Destinos | crear/ver/editar/borrar (solo admin/guía), validaciones, filtros por ciudad, tipo, presupuesto y calificación, búsqueda por cercanía, guía agrega fotos |
 | Foro | crear, editar, borrar, responder; nadie edita/borra lo ajeno; nombre del autor |
@@ -47,6 +47,10 @@ Cada prueba crea algo, **recarga la app** y comprueba que siga apareciendo.
 | 15b | Cómo llegar: dibuja la ruta, distancia/tiempo, cambia carro ↔ a pie, lista de pasos | ✔ (servicio de rutas simulado) |
 | 15c | Guía con GPS simulado: avanza indicaciones, recalcula al desviarse, detecta llegada | ✔ |
 | 16 | Cerrar sesión y volver a entrar | ✔ |
+| 17 | Cambiar contraseña desde Perfil, cerrar sesión e iniciar con la nueva | Pendiente |
+| 18 | Cuenta admin: panel exclusivo, pantallas dedicadas por área y formularios visuales (sin JSON), incluida creación de usuarios | Pendiente |
+| 19 | Admin confirma eliminación de cuentas y la API impide eliminar al administrador activo o al último admin | Pendiente |
+| 20 | Alta/edición de destino: elegir coordenadas tocando el mapa | Pendiente |
 
 ## 3. Errores encontrados y corregidos en esta ronda
 
@@ -74,5 +78,5 @@ Las pruebas de arriba se hicieron en la versión web. En el celular hay que repe
 ## 5. Limitaciones conocidas
 
 - Las imágenes del mapa y el cálculo de rutas necesitan internet (servidores gratuitos de OpenStreetMap).
-- Las fotos de destinos se guardan como **enlaces** (URL). Subir fotos desde la galería del celular no está implementado.
+- Las fotos elegidas desde el panel se guardan en `backend/uploads/`; el servidor debe conservar esa carpeta para que los enlaces sigan disponibles.
 - Los precios de alojamientos y actividades del script `npm run seed` son de referencia.

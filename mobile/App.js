@@ -8,17 +8,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, View } from 'react-native';
 import { AppProvider, useApp } from './src/context/AppContext';
 import { colors } from './src/theme';
-import AuthScreen from './src/screens/AuthScreen';
-import HomeScreen from './src/screens/HomeScreen';
-import DestinationScreen from './src/screens/DestinationScreen';
-import ReviewsScreen from './src/screens/ReviewsScreen';
-import MapScreen from './src/screens/MapScreen';
-import TripsScreen from './src/screens/TripsScreen';
-import ItineraryScreen from './src/screens/ItineraryScreen';
-import ForumScreen from './src/screens/ForumScreen';
-import ProfileScreen from './src/screens/ProfileScreen';
-import SupportScreen from './src/screens/SupportScreen';
-import RouteScreen from './src/screens/RouteScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -35,11 +24,11 @@ function Tabs() {
         tabBarIcon: ({ color, size }) => <Ionicons name={icons[route.name]} size={size} color={color} />,
       })}
     >
-      <Tab.Screen name="Explorar" component={HomeScreen} />
-      <Tab.Screen name="Mapa" component={MapScreen} />
-      <Tab.Screen name="Viajes" component={TripsScreen} />
-      <Tab.Screen name="Foro" component={ForumScreen} />
-      <Tab.Screen name="Perfil" component={ProfileScreen} />
+      <Tab.Screen name="Explorar" getComponent={() => require('./src/screens/HomeScreen').default} />
+      <Tab.Screen name="Mapa" getComponent={() => require('./src/screens/MapScreen').default} />
+      <Tab.Screen name="Viajes" getComponent={() => require('./src/screens/TripsScreen').default} />
+      <Tab.Screen name="Foro" getComponent={() => require('./src/screens/ForumScreen').default} />
+      <Tab.Screen name="Perfil" getComponent={() => require('./src/screens/ProfileScreen').default} />
     </Tab.Navigator>
   );
 }
@@ -56,15 +45,41 @@ function Root() {
   return (
     <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: colors.primary }, headerTintColor: '#fff' }}>
       {!user ? (
-        <Stack.Screen name="Auth" component={AuthScreen} options={{ headerShown: false }} />
+        <Stack.Screen
+          name="Auth"
+          getComponent={() => require('./src/screens/AuthScreen').default}
+          options={{ headerShown: false }}
+        />
+      ) : user.role === 'admin' ? (
+        <>
+          <Stack.Screen
+            name="AdminPanel"
+            getComponent={() => require('./src/screens/AdminScreen').default}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="AdminResource"
+            getComponent={() => require('./src/screens/AdminScreen').AdminResourceScreen}
+            options={{ title: 'Gestión' }}
+          />
+          <Stack.Screen
+            name="AdminProfile"
+            getComponent={() => require('./src/screens/ProfileScreen').default}
+            options={{ title: 'Perfil de administrador' }}
+          />
+        </>
       ) : (
         <>
           <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
-          <Stack.Screen name="Destino" component={DestinationScreen} />
-          <Stack.Screen name="Reseñas" component={ReviewsScreen} />
-          <Stack.Screen name="Itinerario" component={ItineraryScreen} />
-          <Stack.Screen name="Ruta" component={RouteScreen} />
-          <Stack.Screen name="Soporte" component={SupportScreen} options={{ title: 'Atención al cliente' }} />
+          <Stack.Screen name="Destino" getComponent={() => require('./src/screens/DestinationScreen').default} />
+          <Stack.Screen name="Reseñas" getComponent={() => require('./src/screens/ReviewsScreen').default} />
+          <Stack.Screen name="Itinerario" getComponent={() => require('./src/screens/ItineraryScreen').default} />
+          <Stack.Screen name="Ruta" getComponent={() => require('./src/screens/RouteScreen').default} />
+          <Stack.Screen
+            name="Soporte"
+            getComponent={() => require('./src/screens/SupportScreen').default}
+            options={{ title: 'Atención al cliente' }}
+          />
         </>
       )}
     </Stack.Navigator>

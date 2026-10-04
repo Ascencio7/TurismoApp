@@ -1,12 +1,48 @@
-import React, { useMemo } from 'react';
-import { View, Text, ScrollView, StyleSheet, Alert } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, Image } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { useApp } from '../context/AppContext';
 import { Btn, Chip, Section } from '../components/UI';
 import { TRIP_TYPES, INTERESTS, BUDGETS } from '../data/mock';
 import { colors } from '../theme';
 
+function PasswordField({ placeholder, value, onChangeText, visible, onToggle, editable }) {
+  return (
+    <View style={s.passwordInputWrap}>
+      <TextInput
+        style={s.passwordInput}
+        placeholder={placeholder}
+        value={value}
+        onChangeText={onChangeText}
+        secureTextEntry={!visible}
+        autoCapitalize="none"
+        editable={editable}
+      />
+      <TouchableOpacity
+        onPress={onToggle}
+        style={s.passwordEye}
+        accessibilityRole="button"
+        accessibilityLabel={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+        disabled={!editable}
+      >
+        <Ionicons name={visible ? 'eye-outline' : 'eye-off-outline'} size={22} color="#64748B" />
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 export default function ProfileScreen({ navigation }) {
-  const { user, prefs, togglePref, setBudgetPref, favorites, destinations, logout } = useApp();
+  const { user, prefs, togglePref, setBudgetPref, favorites, destinations, logout, changePassword, uploadProfilePhoto } = useApp();
+  const isAdmin = user?.role === 'admin';
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const favs = destinations ? destinations.filter((d) => favorites.includes(d.id)) : [];
   // Opciones: las fijas + las que existan en los destinos de Atlas
   const tripTypes = useMemo(() => [...new Set([...TRIP_TYPES, ...destinations.flatMap((d) => d.types)])], [destinations]);
@@ -30,16 +66,69 @@ export default function ProfileScreen({ navigation }) {
     );
   };
 
+  const handleChangePassword = async () => {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      Alert.alert('Faltan datos', 'Completa los tres campos de contraseña.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      Alert.alert('Contraseña muy corta', 'La nueva contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      Alert.alert('Las contraseñas no coinciden', 'Confirma la nueva contraseña correctamente.');
+      return;
+    }
+
+    setPasswordBusy(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
+      Alert.alert('Contraseña actualizada', 'Ya puedes usar tu nueva contraseña la próxima vez que inicies sesión.');
+    } catch (error) {
+      Alert.alert('No se pudo cambiar la contraseña', error.message);
+    } finally {
+      setPasswordBusy(false);
+    }
+  };
+
+  const chooseProfilePhoto = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Permiso requerido', 'Permite el acceso a tus fotos para elegir una imagen.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.82, allowsEditing: true, aspect: [1, 1] });
+    if (result.canceled) return;
+    setPhotoBusy(true);
+    try {
+      await uploadProfilePhoto(result.assets[0]);
+      Alert.alert('Foto actualizada', 'Tu foto de perfil se guardó correctamente.');
+    } catch (error) {
+      Alert.alert('No se pudo guardar la foto', error.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16 }}>
       <View style={s.head}>
-        <Text style={{ fontSize: 44 }}>🙂</Text>
+        {user?.photo
+          ? <Image source={{ uri: user.photo }} style={s.avatar} />
+          : <Text style={{ fontSize: 44 }}>🙂</Text>}
         <Text style={s.name}>{user?.nombre || user?.name || 'Usuario'}</Text>
         <Text style={{ color: colors.muted }}>{user?.correo || user?.email}</Text>
         {!!roleLabel && <Text style={s.badge}>{roleLabel}</Text>}
+        {isAdmin && <Btn title={photoBusy ? 'Subiendo foto…' : 'Cambiar foto de perfil'} kind="ghost" onPress={chooseProfilePhoto} disabled={photoBusy} style={{ marginTop: 10 }} />}
       </View>
 
-      <Section title="Mis preferencias de viaje">
+      {!isAdmin && <Section title="Mis preferencias de viaje">
         <Text style={s.muted}>Las usamos para sugerirte destinos en Explorar. Se guardan en tu cuenta.</Text>
         <Text style={s.label}>Tipos de viaje</Text>
         <View style={s.row}>
@@ -71,9 +160,42 @@ export default function ProfileScreen({ navigation }) {
             <Chip key={t} label={t} active={prefs?.budget === t} onPress={() => setBudgetPref(t)} />
           ))}
         </View>
+      </Section>}
+
+      <Section title="Seguridad">
+        <Text style={s.muted}>Confirma tu contraseña actual para guardar una nueva.</Text>
+        <PasswordField
+          placeholder="Contraseña actual"
+          value={currentPassword}
+          onChangeText={setCurrentPassword}
+          visible={showCurrentPassword}
+          onToggle={() => setShowCurrentPassword((visible) => !visible)}
+          editable={!passwordBusy}
+        />
+        <PasswordField
+          placeholder="Nueva contraseña (mínimo 6 caracteres)"
+          value={newPassword}
+          onChangeText={setNewPassword}
+          visible={showNewPassword}
+          onToggle={() => setShowNewPassword((visible) => !visible)}
+          editable={!passwordBusy}
+        />
+        <PasswordField
+          placeholder="Confirmar nueva contraseña"
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          visible={showConfirmPassword}
+          onToggle={() => setShowConfirmPassword((visible) => !visible)}
+          editable={!passwordBusy}
+        />
+        <Btn
+          title={passwordBusy ? 'Actualizando…' : 'Cambiar contraseña'}
+          onPress={handleChangePassword}
+          disabled={passwordBusy}
+        />
       </Section>
 
-      <Section title="❤️ Destinos favoritos">
+      {!isAdmin && <Section title="❤️ Destinos favoritos">
         {favs.length === 0 && (
           <Text style={s.muted}>Guarda destinos desde su pantalla de detalle.</Text>
         )}
@@ -86,14 +208,14 @@ export default function ProfileScreen({ navigation }) {
             {d.emoji} {d.name} — {d.city}
           </Text>
         ))}
-      </Section>
+      </Section>}
 
-      <Btn
+      {!isAdmin && <Btn
         title="🛟 Atención al cliente"
         kind="ghost"
         onPress={() => navigation.navigate('Soporte')}
         style={{ marginTop: 20 }}
-      />
+      />}
 
       <Btn
         title="Cerrar sesión"
@@ -107,10 +229,14 @@ export default function ProfileScreen({ navigation }) {
 
 const s = StyleSheet.create({
   head: { alignItems: 'center', paddingVertical: 10 },
+  avatar: { width: 88, height: 88, borderRadius: 44, marginBottom: 8, backgroundColor: colors.border },
   name: { fontSize: 22, fontWeight: '800', color: colors.text },
   label: { fontWeight: '600', color: colors.muted, marginTop: 10, marginBottom: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap' },
   muted: { color: colors.muted, fontSize: 13 },
+  passwordInputWrap: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 10, marginTop: 8 },
+  passwordInput: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, color: colors.text },
+  passwordEye: { paddingHorizontal: 12, paddingVertical: 8 },
   badge: { marginTop: 6, backgroundColor: colors.primary, color: '#fff', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, fontSize: 12, fontWeight: '700', overflow: 'hidden' },
   fav: {
     backgroundColor: '#fff',
