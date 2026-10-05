@@ -191,7 +191,7 @@ const DEFAULTS = {
   support_tickets: { asunto: '', mensaje: '', estado: 'Enviado', respuesta: '' },
   events: { titulo: '', descripcion: '', fechaInicio: new Date().toISOString(), fechaFin: new Date().toISOString(), esGratuito: false, precioEntrada: 0, estado: 'Programado' },
   tour_services: { titulo: '', descripcion: '', duracionHoras: 1, precioPorPersona: 0, incluye: [], activo: true },
-  notifications: { titulo: '', mensaje: '', tipo: 'Sistema', enlaceAccion: '', leido: false },
+  notifications: { usuarioId: '', titulo: '', mensaje: '', tipo: 'Sistema', enlaceAccion: '', leido: false },
   saved_places: { coleccionPersonal: 'Favoritos', guardadoEn: new Date().toISOString() },
 };
 
@@ -269,13 +269,19 @@ const toPayload = (resource, form, original) => {
   return result;
 };
 
-const describeRecord = (record, resource) => {
+const describeRecord = (record, resource, accounts = []) => {
   if (resource === 'users') return `${record.correo || ''} · ${record.rol || 'usuario'}`;
   if (resource === 'destinations') return `${record.ciudad || ''} · ${record.pais || ''}`;
   if (resource === 'bookings') return `${record.titulo || ''} · ${record.estado || ''}`;
   if (resource === 'events') return `${record.estado || ''} · ${record.fechaInicio ? new Date(record.fechaInicio).toLocaleDateString('es-SV') : ''}`;
   if (resource === 'tour_services') return `${record.activo ? 'Disponible' : 'Inactivo'} · $${record.precioPorPersona ?? 0} por persona`;
-  if (resource === 'notifications') return `${record.tipo || ''} · ${record.leido ? 'Leída' : 'No leída'}`;
+  if (resource === 'notifications') {
+    const recipient = accounts.find((account) => String(account._id) === String(record.usuarioId));
+    const recipientLabel = recipient
+      ? `${recipient.nombreCompleto || 'Usuario'} · ${recipient.correo || ''}`
+      : `ID destinatario: ${record.usuarioId || 'no asignado'}`;
+    return `${recipientLabel} · ${record.tipo || ''} · ${record.leido ? 'Leída' : 'No leída'}`;
+  }
   if (resource === 'saved_places') return record.coleccionPersonal || 'Favoritos';
   if (resource === 'itineraries') return record.titulo || '';
   if (resource === 'reviews') return `${record.calificacion || ''} ★ · ${record.comentario || ''}`;
@@ -380,17 +386,17 @@ export default function AdminScreen({ navigation, initialResource = null }) {
     const query = filter.trim().toLocaleLowerCase();
     const filterDefinition = FILTER_DEFS[resource];
     return records.filter((record) => {
-      const textMatches = !query || `${recordName(record, resource)} ${describeRecord(record, resource)} ${record._id}`.toLocaleLowerCase().includes(query);
+      const textMatches = !query || `${recordName(record, resource)} ${describeRecord(record, resource, accounts)} ${record._id}`.toLocaleLowerCase().includes(query);
       const optionMatches = !filterValue || !filterDefinition || (filterDefinition.matches
         ? filterDefinition.matches(record, filterValue)
         : String(record[filterDefinition.key]) === filterValue);
       return textMatches && optionMatches;
     });
-  }, [records, filter, filterValue, resource]);
+  }, [records, filter, filterValue, resource, accounts]);
 
   const openCreate = () => {
     const defaults = { ...DEFAULTS[resource] };
-    if (resource !== 'destinations' && resource !== 'users' && accounts[0]) defaults.usuarioId = accounts[0]._id;
+    if (resource !== 'destinations' && resource !== 'users' && resource !== 'notifications' && accounts[0]) defaults.usuarioId = accounts[0]._id;
     if (FIELD_DEFS[resource].some((field) => field.key === 'destinoId') && destinations[0]) defaults.destinoId = destinations[0]._id;
     if (resource === 'tour_services') defaults.guiaUsuarioId = accounts.find((account) => account.rol === 'guia')?._id || '';
     const initialForm = formForRecord(resource, defaults);
@@ -433,6 +439,9 @@ export default function AdminScreen({ navigation, initialResource = null }) {
   const saveRecord = async () => {
     let payload;
     try {
+      if (resource === 'notifications' && !form.usuarioId) {
+        throw new Error('Selecciona la cuenta que recibirá esta notificación.');
+      }
       payload = toPayload(resource, form, editingRecord);
     } catch (error) {
       Alert.alert('Revisa los datos', error.message);
