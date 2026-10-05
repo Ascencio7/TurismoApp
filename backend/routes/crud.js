@@ -14,6 +14,10 @@ const {
   Review,
   Destination,
   SupportTicket,
+  Event,
+  TourService,
+  Notification,
+  SavedPlace,
 } = require('../models/crud');
 
 const resources = [
@@ -23,6 +27,10 @@ const resources = [
   { path: 'reviews', model: Review, owner: true, privateRead: false },
   { path: 'destinations', model: Destination, owner: false, privateRead: false },
   { path: 'support_tickets', model: SupportTicket, owner: true, privateRead: true },
+  { path: 'events', model: Event, owner: false, privateRead: false, writeAccess: 'admin' },
+  { path: 'tour_services', model: TourService, ownerField: 'guiaUsuarioId', privateRead: false, writeAccess: 'guide' },
+  { path: 'notifications', model: Notification, owner: true, privateRead: true, writeAccess: 'notifications' },
+  { path: 'saved_places', model: SavedPlace, owner: true, privateRead: true },
 ];
 
 const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -31,8 +39,11 @@ const csv = (value) => String(value).split(',').map((item) => item.trim()).filte
 // Los envolvemos con Double para que cumplan el validador $jsonSchema.
 const DOUBLE_FIELDS = {
   bookings: ['precioTotal'],
+  events: ['precioEntrada'],
+  tour_services: ['duracionHoras', 'precioPorPersona'],
   destinations: ['alojamientos.$[].precio', 'actividades.$[].precio'], // por si Atlas los valida
 };
+const userCollection = () => mongoose.connection.db.collection('users');
 
 function normalizeDoubles(path, obj) {
   const fields = DOUBLE_FIELDS[path] || [];
@@ -191,6 +202,13 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
   function authorizeAdmin(req, res, next) {
     if (req.currentUser.rol !== 'admin') {
       return res.status(403).json({ error: 'Solo administradores pueden gestionar estos datos.' });
+    }
+    return next();
+  }
+
+  function authorizeGuide(req, res, next) {
+    if (!['admin', 'guia'].includes(req.currentUser.rol)) {
+      return res.status(403).json({ error: 'Solo guías y administradores pueden gestionar tours.' });
     }
     return next();
   }
@@ -446,15 +464,24 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
 
   for (const resource of resources) {
     const { path, model, owner } = resource;
-    const listAuth = resource.privateRead ? [authenticate] : [];
-    const writeAuth = owner ? [authenticate] : [authenticate, authorizeDestinationWrites];
+    const ownerField = resource.ownerField || (owner ? 'usuarioId' : null);
+    const listAuth = resource.privateRead || path === 'tour_services' ? [authenticate] : [];
+    const writeAuth = resource.writeAccess === 'admin'
+      ? [authenticate, authorizeAdmin]
+      : resource.writeAccess === 'guide'
+        ? [authenticate, authorizeGuide]
+        : ownerField
+          ? [authenticate]
+          : [authenticate, authorizeDestinationWrites];
 
     router.get(`/${path}`, ...listAuth, async (req, res) => {
       try {
         const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
         const isAdmin = req.currentUser?.rol === 'admin';
-        const filter = resource.privateRead && !isAdmin ? { usuarioId: req.currentUser._id } : {};
+        const filter = resource.privateRead && !isAdmin ? { [ownerField]: req.currentUser._id } : {};
         if (path === 'destinations') Object.assign(filter, destinationFilter(req.query));
+        if (path === 'tour_services' && req.currentUser?.rol === 'guia') filter.guiaUsuarioId = req.currentUser._id;
+        else if (path === 'tour_services' && req.currentUser?.rol !== 'admin') filter.activo = true;
         if (path === 'reviews' && req.query.destinoId) {
           if (!mongoose.isValidObjectId(req.query.destinoId)) return res.status(400).json({ error: 'El identificador no es válido.' });
           filter.destinoId = req.query.destinoId;
@@ -477,7 +504,9 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
       }
       try {
         const filter = { _id: req.params.id };
-        if (resource.privateRead && req.currentUser.rol !== 'admin') filter.usuarioId = req.currentUser._id;
+        if (resource.privateRead && req.currentUser.rol !== 'admin') filter[ownerField] = req.currentUser._id;
+        if (path === 'tour_services' && req.currentUser.rol === 'guia') filter.guiaUsuarioId = req.currentUser._id;
+        else if (path === 'tour_services' && req.currentUser.rol !== 'admin') filter.activo = true;
         const record = await model.findOne(filter).lean();
         if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
         if (withAuthors.has(path)) await attachAuthors(record);
@@ -494,26 +523,41 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
       try {
         const input = { ...req.body };
         delete input._id;
-        if (owner) {
-          const ownerId = req.currentUser.rol === 'admin' && Object.prototype.hasOwnProperty.call(input, 'usuarioId')
-            ? input.usuarioId
+        if (path === 'notifications' && req.currentUser.rol !== 'admin') {
+          return res.status(403).json({ error: 'Solo administradores pueden emitir notificaciones.' });
+        }
+        if (ownerField) {
+          const ownerId = req.currentUser.rol === 'admin' && Object.prototype.hasOwnProperty.call(input, ownerField)
+            ? input[ownerField]
             : req.currentUser._id;
           if (!mongoose.isValidObjectId(ownerId)) {
-            return res.status(400).json({ error: 'usuarioId debe ser un identificador válido.' });
+            return res.status(400).json({ error: `${ownerField} debe ser un identificador válido.` });
           }
-          if (req.currentUser.rol === 'admin') {
+          if (req.currentUser.rol === 'admin' || path === 'tour_services') {
             const account = await mongoose.connection.db.collection('users').findOne(
               { _id: new mongoose.Types.ObjectId(String(ownerId)) },
-              { projection: { _id: 1 } },
+              { projection: { _id: 1, rol: 1 } },
             );
             if (!account) return res.status(400).json({ error: 'No existe el usuario indicado en usuarioId.' });
+            if (path === 'tour_services' && account.rol !== 'guia') {
+              return res.status(400).json({ error: 'El tour debe pertenecer a una cuenta con rol de guía.' });
+            }
           }
-          input.usuarioId = ownerId;
+          input[ownerField] = ownerId;
         }
-       if (path === 'support_tickets') { delete input.estado; delete input.respuesta; }
-const doubleError = normalizeDoubles(path, input);
-if (doubleError) return res.status(400).json({ error: doubleError });
-const record = await model.create(input);
+        if (path === 'support_tickets') {
+          delete input.estado;
+          delete input.respuesta;
+        }
+        const doubleError = normalizeDoubles(path, input);
+        if (doubleError) return res.status(400).json({ error: doubleError });
+        const record = await model.create(input);
+        if (path === 'saved_places') {
+          await userCollection().updateOne(
+            { _id: record.usuarioId },
+            { $addToSet: { favoritos: record.destinoId } },
+          );
+        }
         if (path === 'reviews') await refreshDestinationRating(record.destinoId);
         return res.status(201).json(record);
       } catch (error) {
@@ -531,23 +575,41 @@ const record = await model.create(input);
         }
         try {
           const filter = { _id: req.params.id };
-          if (owner && req.currentUser.rol !== 'admin') filter.usuarioId = req.currentUser._id;
+          if (ownerField && req.currentUser.rol !== 'admin') filter[ownerField] = req.currentUser._id;
           const record = await model.findOne(filter);
           if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
 
           const updates = { ...req.body };
           delete updates._id;
-          delete updates.usuarioId;
+          if (ownerField) delete updates[ownerField];
           delete updates.creadoEn;
+          if (path === 'notifications' && req.currentUser.rol !== 'admin') {
+            if (Object.keys(updates).some((key) => key !== 'leido') || typeof updates.leido !== 'boolean') {
+              return res.status(403).json({ error: 'Solo puedes marcar tus notificaciones como leídas o no leídas.' });
+            }
+          }
           if (path === 'support_tickets' && req.currentUser.rol !== 'admin') {
   delete updates.estado;
   delete updates.respuesta;
 }
-const doubleError = normalizeDoubles(path, updates);
-if (doubleError) return res.status(400).json({ error: doubleError });
-const previousDestino = record.destinoId;
-record.set(updates);
+          const doubleError = normalizeDoubles(path, updates);
+          if (doubleError) return res.status(400).json({ error: doubleError });
+          const previousDestino = record.destinoId;
+          record.set(updates);
           await record.save();
+          if (path === 'saved_places' && String(previousDestino) !== String(record.destinoId)) {
+            await userCollection().updateOne(
+              { _id: record.usuarioId },
+              { $addToSet: { favoritos: record.destinoId } },
+            );
+            const previousStillSaved = await SavedPlace.exists({ usuarioId: record.usuarioId, destinoId: previousDestino });
+            if (!previousStillSaved) {
+              await userCollection().updateOne(
+                { _id: record.usuarioId },
+                { $pull: { favoritos: previousDestino } },
+              );
+            }
+          }
           if (path === 'reviews') {
             await refreshDestinationRating(record.destinoId);
             if (String(previousDestino) !== String(record.destinoId)) await refreshDestinationRating(previousDestino);
@@ -565,9 +627,18 @@ record.set(updates);
       }
       try {
         const filter = { _id: req.params.id };
-        if (owner && req.currentUser.rol !== 'admin') filter.usuarioId = req.currentUser._id;
+        if (ownerField && req.currentUser.rol !== 'admin') filter[ownerField] = req.currentUser._id;
         const record = await model.findOneAndDelete(filter);
         if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
+        if (path === 'saved_places') {
+          const stillSaved = await SavedPlace.exists({ usuarioId: record.usuarioId, destinoId: record.destinoId });
+          if (!stillSaved) {
+            await userCollection().updateOne(
+              { _id: record.usuarioId },
+              { $pull: { favoritos: record.destinoId } },
+            );
+          }
+        }
         if (path === 'reviews') await refreshDestinationRating(record.destinoId);
         return res.json({ message: 'Registro eliminado correctamente.' });
       } catch (error) {

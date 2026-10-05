@@ -10,6 +10,10 @@ El servidor Express (`npm start`) expone estos recursos bajo `http://<IP-DE-LA-P
 | Reseñas | `/reviews` | Pública | Sesión requerida; solo el autor o un admin puede editar o borrar |
 | Destinos | `/destinations` | Pública | Sesión con rol `admin` o `guia` |
 | Consultas de soporte | `/support_tickets` | Solo registros propios; admin ve todas | Solo registros propios; admin puede gestionar todas |
+| Eventos | `/events` | Pública | Solo admin |
+| Tours guiados | `/tour_services` | Pública para tours activos; los guías ven sus propios tours | El guía propietario o admin |
+| Notificaciones | `/notifications` | Solo registros propios; admin ve todas | Admin las crea; cada usuario solo puede cambiar `leido` en las propias |
+| Lugares guardados | `/saved_places` | Solo registros propios; admin ve todos | Solo registros propios; admin puede gestionar todos |
 | Usuarios | `/admin/users` | Solo admin | Admin puede editar, asignar roles y eliminar otras cuentas; no puede eliminar su propia cuenta ni al último administrador |
 
 Cada recurso admite `GET /recurso`, `GET /recurso/:id`, `POST /recurso`, `PUT` o `PATCH /recurso/:id` y `DELETE /recurso/:id`. Las listas aceptan `?limit=N` (máximo 100). Las operaciones protegidas reciben `Authorization: Bearer <token>` usando el token de login existente. El servidor obtiene el `usuarioId` del token; no se debe enviar ese campo al crear ni se puede cambiar al actualizar.
@@ -34,6 +38,8 @@ Las listas aceptan `?limit=N` (máximo 100) y `?skip=N` para paginar. Un admin p
 - Al iniciar sesión como admin, la app muestra un panel exclusivo con una pantalla dedicada para cada área. La ubicación de destinos se selecciona tocando el mapa, y las opciones de los formularios se eligen desde listas legibles.
 - `POST /api/auth/register` acepta además `rol` (`usuario` o `guia`; `admin` solo se asigna en Atlas) y `preferencias`.
 - Nuevo recurso `/support_tickets` (privado): `asunto`, `mensaje` obligatorios; `estado` y `respuesta` solo los cambia un admin.
+- Recursos añadidos: `/events`, `/tour_services`, `/notifications` y `/saved_places`. Los tours pertenecen a una cuenta con rol `guia`; los lugares guardados mantienen sincronizado `users.favoritos` para compatibilidad con clientes anteriores.
+- Tras cambiar rutas del backend, hay que desplegar la versión actualizada del servicio de Render. El `404 Cannot GET /api/events` indica que el servidor publicado todavía no incluye esas rutas; crear las colecciones en Atlas por sí solo no las habilita. Reconstruir también el frontend Expo para publicar los cambios de la app.
 - **Publicaciones y reseñas** incluyen `autorNombre` (y cada respuesta del foro también).
 - `GET /reviews?destinoId=<id>` filtra reseñas de un destino.
 - Al crear, editar o borrar una reseña se recalculan solos `promedioCalificacion` y `cantidadCalificaciones` del destino.

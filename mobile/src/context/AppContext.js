@@ -73,6 +73,47 @@ const mapTicket = (ticket) => ({
   date: new Date(ticket.creadoEn || Date.now()).toISOString().slice(0, 10),
 });
 
+const mapEvent = (event) => ({
+  id: objectId(event._id),
+  destId: objectId(event.destinoId),
+  title: event.titulo,
+  description: event.descripcion || '',
+  start: event.fechaInicio,
+  end: event.fechaFin,
+  free: !!event.esGratuito,
+  price: Number(event.precioEntrada) || 0,
+  status: event.estado,
+});
+
+const mapTourService = (tour) => ({
+  id: objectId(tour._id),
+  destId: objectId(tour.destinoId),
+  guideId: objectId(tour.guiaUsuarioId),
+  title: tour.titulo,
+  description: tour.descripcion || '',
+  duration: Number(tour.duracionHoras) || 0,
+  price: Number(tour.precioPorPersona) || 0,
+  includes: tour.incluye || [],
+  active: !!tour.activo,
+});
+
+const mapNotification = (notification) => ({
+  id: objectId(notification._id),
+  title: notification.titulo,
+  message: notification.mensaje,
+  type: notification.tipo,
+  actionLink: notification.enlaceAccion || '',
+  read: !!notification.leido,
+  createdAt: notification.creadoEn,
+});
+
+const mapSavedPlace = (place) => ({
+  id: objectId(place._id),
+  destId: objectId(place.destinoId),
+  collection: place.coleccionPersonal || 'Favoritos',
+  savedAt: place.guardadoEn,
+});
+
 // La app muestra "Medio"; en Atlas se guarda "Moderado".
 const budgetToApp = (value) => (value === 'Moderado' ? 'Medio' : value || 'Económico');
 const budgetToDb = (value) => (value === 'Medio' ? 'Moderado' : value);
@@ -111,6 +152,10 @@ export function AppProvider({ children }) {
   const [reviews, setReviews] = useState([]);
   const [posts, setPosts] = useState([]);
   const [tickets, setTickets] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [tourServices, setTourServices] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [savedPlaces, setSavedPlaces] = useState([]);
   // Copia siempre actualizada de los itinerarios: evita guardar sobre una versión vieja
   // (p. ej. crear itinerario y agregar el destino en el mismo toque).
   const itinerariesRef = useRef([]);
@@ -120,13 +165,16 @@ export function AppProvider({ children }) {
     setItineraries(next);
   };
 
-  const loadCloudData = async (token) => {
+  const loadCloudData = async (token, legacyFavorites = user?.favorites || []) => {
     const resources = [
       ['forum_posts', setPosts, (records) => records.map(mapPost)],
       ['reviews', setReviews, (records) => records.map(mapReview)],
       ['itineraries', setItinerariesSync, (records) => records.map(mapItinerary)],
       ['bookings', setReservations, (records) => records.filter((record) => record.estado !== 'Cancelado').map(mapBooking)],
       ['support_tickets', setTickets, (records) => records.map(mapTicket)],
+      ['events', setEvents, (records) => records.map(mapEvent)],
+      ['tour_services', setTourServices, (records) => records.map(mapTourService)],
+      ['notifications', setNotifications, (records) => records.map(mapNotification)],
     ];
     await Promise.all(resources.map(async ([resource, setData, map]) => {
       try {
@@ -136,6 +184,25 @@ export function AppProvider({ children }) {
         console.warn(`No se pudo cargar ${resource} desde Atlas:`, error.message);
       }
     }));
+    try {
+      const tokenPlaces = await crud('saved_places', token).list();
+      const savedIds = new Set(tokenPlaces.map((place) => String(place.destinoId)));
+      const missingLegacyFavorites = legacyFavorites.filter((id) => isObjectId(id) && !savedIds.has(String(id)));
+      for (const destinoId of missingLegacyFavorites) {
+        try {
+          const created = await crud('saved_places', token).create({ destinoId, coleccionPersonal: 'Favoritos' });
+          tokenPlaces.push(created);
+          savedIds.add(String(destinoId));
+        } catch (error) {
+          console.warn(`No se pudo migrar el destino guardado ${destinoId}:`, error.message);
+        }
+      }
+      const mapped = tokenPlaces.map(mapSavedPlace);
+      setSavedPlaces(mapped);
+      setFavorites([...new Set(mapped.map((place) => place.destId))]);
+    } catch (error) {
+      console.warn('No se pudieron cargar los lugares guardados desde Atlas:', error.message);
+    }
   };
 
   // Guarda el usuario en memoria y en el teléfono, y aplica sus preferencias y favoritos de Atlas.
@@ -162,7 +229,7 @@ export function AppProvider({ children }) {
 
   const refresh = async () => {
     const token = await AsyncStorage.getItem('token');
-    await Promise.all([loadDestinations(), token ? loadCloudData(token) : null]);
+    await Promise.all([loadDestinations(), token ? loadCloudData(token, user?.favorites || []) : null]);
   };
 
   useEffect(() => {
@@ -170,19 +237,25 @@ export function AppProvider({ children }) {
       try {
         const storedUser = await AsyncStorage.getItem('user_data');
         if (storedUser) {
-          const token = await AsyncStorage.getItem('token');
+          let token = await AsyncStorage.getItem('token');
+          let profile = JSON.parse(storedUser);
           // Primero lo guardado en el teléfono (funciona sin internet)…
-          await applyUser(JSON.parse(storedUser));
+          await applyUser(profile);
           if (token) {
             // …y luego lo más reciente de Atlas (favoritos/preferencias hechos en otro teléfono).
-            const refreshUser = getMe(token).then(applyUser).catch(async (error) => {
+            try {
+              profile = await getMe(token);
+              await applyUser(profile);
+            } catch (error) {
               console.warn('No se pudo actualizar el perfil desde Atlas:', error.message);
               if (/sesión expiró/i.test(error.message)) {
                 await AsyncStorage.multiRemove(['token', 'user_data']);
                 setUser(null);
+                token = null;
               }
-            });
-            await Promise.all([refreshUser, loadCloudData(token), loadDestinations()]);
+            }
+            if (token) await Promise.all([loadCloudData(token, profile.favorites || []), loadDestinations()]);
+            else await loadDestinations();
           } else {
             await loadDestinations();
           }
@@ -230,7 +303,7 @@ export function AppProvider({ children }) {
 
       await AsyncStorage.setItem('token', data.token);
       await applyUser(data.user);
-      await loadCloudData(data.token);
+      await loadCloudData(data.token, data.user.favorites || []);
       return null;
     } catch (err) {
       console.error('Error en register:', err);
@@ -256,7 +329,7 @@ export function AppProvider({ children }) {
 
       await AsyncStorage.setItem('token', data.token);
       await applyUser(data.user);
-      await loadCloudData(data.token);
+      await loadCloudData(data.token, data.user.favorites || []);
       return null;
     } catch (err) {
       console.error('Error en login:', err);
@@ -295,6 +368,10 @@ export function AppProvider({ children }) {
     setItinerariesSync([]);
     setReservations([]);
     setTickets([]);
+    setEvents([]);
+    setTourServices([]);
+    setNotifications([]);
+    setSavedPlaces([]);
   };
 
   // Funciones complementarias para las demás pantallas
@@ -307,18 +384,45 @@ export function AppProvider({ children }) {
     return updated;
   };
 
-  // Favoritos: se marcan al instante y se guardan en Atlas; si falla, se revierte.
+  const savePlace = async (destId, collection = 'Favoritos') => {
+    assertSavable(destId);
+    const normalizedCollection = String(collection || '').trim() || 'Favoritos';
+    if (savedPlaces.some((place) => place.destId === destId && place.collection.toLocaleLowerCase() === normalizedCollection.toLocaleLowerCase())) {
+      throw new Error('Este destino ya está guardado en esa colección.');
+    }
+    const token = await AsyncStorage.getItem('token');
+    const record = await crud('saved_places', token).create({ destinoId: destId, coleccionPersonal: normalizedCollection });
+    const saved = mapSavedPlace(record);
+    setSavedPlaces((places) => [...places, saved]);
+    setFavorites((items) => items.includes(destId) ? items : [...items, destId]);
+    return saved;
+  };
+
+  const removeSavedPlaces = async (ids) => {
+    const removing = savedPlaces.filter((item) => ids.includes(item.id));
+    if (!removing.length) return;
+    const token = await AsyncStorage.getItem('token');
+    await Promise.all(removing.map((place) => crud('saved_places', token).remove(place.id)));
+    const removedIds = new Set(removing.map((place) => place.id));
+    const remaining = savedPlaces.filter((item) => !removedIds.has(item.id));
+    setSavedPlaces(remaining);
+    const remainingDestinations = new Set(remaining.map((item) => item.destId));
+    setFavorites((items) => items.filter((favorite) => remainingDestinations.has(favorite)));
+  };
+
+  const removeSavedPlace = (id) => removeSavedPlaces([id]);
+
   const toggleFav = async (id) => {
     if (!isObjectId(id)) return Alert.alert('Sin conexión', 'Los destinos de ejemplo no se pueden guardar en favoritos.');
-    const previous = favorites;
-    const next = previous.includes(id) ? previous.filter((x) => x !== id) : [...previous, id];
-    setFavorites(next);
-    try {
-      await saveProfile({ favoritos: next });
-    } catch (error) {
-      setFavorites(previous);
-      Alert.alert('No se guardó el favorito', error.message);
-    }
+    const existing = savedPlaces.find((place) => place.destId === id && place.collection === 'Favoritos');
+    if (existing) return removeSavedPlace(existing.id);
+    return savePlace(id, 'Favoritos');
+  };
+
+  const markNotificationRead = async (id, read = true) => {
+    const token = await AsyncStorage.getItem('token');
+    const record = await crud('notifications', token).update(id, { leido: read });
+    setNotifications((items) => items.map((item) => item.id === id ? { ...item, read: record.leido } : item));
   };
 
   const prefsPayload = (p) => ({ tiposDeViaje: p.types, intereses: p.interests, categoriaPresupuesto: budgetToDb(p.budget) });
@@ -405,6 +509,23 @@ export function AppProvider({ children }) {
     setReservations((items) => items.filter((item) => item.id !== id));
   };
 
+  const saveTourService = async (data, id) => {
+    const token = await AsyncStorage.getItem('token');
+    const api = crud('tour_services', token);
+    const record = id ? await api.update(id, data) : await api.create(data);
+    const saved = mapTourService(record);
+    setTourServices((items) => id
+      ? items.map((item) => item.id === id ? saved : item)
+      : [saved, ...items]);
+    return saved;
+  };
+
+  const deleteTourService = async (id) => {
+    const token = await AsyncStorage.getItem('token');
+    await crud('tour_services', token).remove(id);
+    setTourServices((items) => items.filter((item) => item.id !== id));
+  };
+
   const addReview = async (review) => {
     assertSavable(review.destId);
     const token = await AsyncStorage.getItem('token');
@@ -460,7 +581,8 @@ export function AppProvider({ children }) {
     <Ctx.Provider value={{
       ready, user, destinations, dataSource, refresh, prefs, favorites, itineraries, reservations, reviews, posts, tickets,
       register, login, changePassword, uploadProfilePhoto, logout, toggleFav, togglePref, setBudgetPref, addDestinationPhoto, removeDestinationPhoto, addItinerary, removeItinerary, addDay, addToDay, removeFromDay,
-      reserve, cancelReservation, addReview, removeReview, addPost, updatePost, removePost, replyPost, addTicket, ratingOf
+      reserve, cancelReservation, saveTourService, deleteTourService, addReview, removeReview, addPost, updatePost, removePost, replyPost, addTicket, ratingOf,
+      events, tourServices, notifications, savedPlaces, savePlace, removeSavedPlace, removeSavedPlaces, markNotificationRead
     }}>
       {children}
     </Ctx.Provider>

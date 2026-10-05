@@ -33,7 +33,7 @@ function PasswordField({ placeholder, value, onChangeText, visible, onToggle, ed
 }
 
 export default function ProfileScreen({ navigation }) {
-  const { user, prefs, togglePref, setBudgetPref, favorites, destinations, logout, changePassword, uploadProfilePhoto } = useApp();
+  const { user, prefs, togglePref, setBudgetPref, favorites, savedPlaces, removeSavedPlace, destinations, logout, changePassword, uploadProfilePhoto } = useApp();
   const isAdmin = user?.role === 'admin';
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -195,19 +195,42 @@ export default function ProfileScreen({ navigation }) {
         />
       </Section>
 
-      {!isAdmin && <Section title="Destinos favoritos">
+      {!isAdmin && <Section title="Lugares guardados">
         {favs.length === 0 && (
           <Text style={s.muted}>Guarda destinos desde su pantalla de detalle.</Text>
         )}
-        {favs.map((d) => (
-          <Text
-            key={d.id}
-            style={s.fav}
-            onPress={() => navigation.navigate('Destino', { id: d.id })}
-          >
-            {d.emoji} {d.name} — {d.city}
-          </Text>
-        ))}
+        {savedPlaces.length > 0
+          ? savedPlaces.map((place) => {
+            const destination = destinations.find((item) => item.id === place.destId);
+            if (!destination) return null;
+            return (
+              <View key={place.id} style={s.savedPlace}>
+                <TouchableOpacity style={{ flex: 1 }} onPress={() => navigation.navigate('Destino', { id: destination.id })}>
+                  <Text style={s.collectionLabel}>{place.collection}</Text>
+                  <Text style={s.fav}>{destination.emoji} {destination.name} — {destination.city}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={async () => {
+                    try {
+                      await removeSavedPlace(place.id);
+                    } catch (error) {
+                      Alert.alert('No se quitó el lugar guardado', error.message);
+                    }
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Quitar ${destination.name} de ${place.collection}`}
+                  style={s.removeSaved}
+                >
+                  <Ionicons name="trash-outline" size={19} color={colors.danger} />
+                </TouchableOpacity>
+              </View>
+            );
+          })
+          : favs.map((destination) => (
+            <Text key={destination.id} style={s.fav} onPress={() => navigation.navigate('Destino', { id: destination.id })}>
+              {destination.emoji} {destination.name} — {destination.city}
+            </Text>
+          ))}
       </Section>}
 
       {!isAdmin && <Btn
@@ -239,11 +262,10 @@ const s = StyleSheet.create({
   passwordEye: { paddingHorizontal: 12, paddingVertical: 8 },
   badge: { marginTop: 6, backgroundColor: colors.primary, color: '#fff', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, fontSize: 12, fontWeight: '700', overflow: 'hidden' },
   fav: {
-    backgroundColor: '#fff',
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 6,
-    borderWidth: 1,
-    borderColor: colors.border
+    color: colors.text,
+    marginTop: 3,
   },
+  savedPlace: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 12, borderRadius: 10, marginBottom: 6, borderWidth: 1, borderColor: colors.border },
+  collectionLabel: { color: colors.primary, fontWeight: '700', fontSize: 12 },
+  removeSaved: { padding: 8, marginLeft: 6 },
 });

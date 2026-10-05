@@ -12,9 +12,11 @@ import { colors } from './src/theme';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-const icons = { Explorar: 'compass', Mapa: 'map', Viajes: 'briefcase', Foro: 'chatbubbles', Perfil: 'person' };
+const icons = { Explorar: 'compass', Mapa: 'map', Viajes: 'briefcase', Foro: 'chatbubbles', Alertas: 'notifications', 'Mis tours': 'walk', Perfil: 'person' };
 
 function Tabs() {
+  const { user, notifications } = useApp();
+  const unreadCount = notifications.filter((item) => !item.read).length;
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -27,7 +29,15 @@ function Tabs() {
       <Tab.Screen name="Explorar" getComponent={() => require('./src/screens/HomeScreen').default} />
       <Tab.Screen name="Mapa" getComponent={() => require('./src/screens/MapScreen').default} />
       <Tab.Screen name="Viajes" getComponent={() => require('./src/screens/TripsScreen').default} />
+      {user?.role === 'guia' && (
+        <Tab.Screen name="Mis tours" getComponent={() => require('./src/screens/GuideToursScreen').default} />
+      )}
       <Tab.Screen name="Foro" getComponent={() => require('./src/screens/ForumScreen').default} />
+      <Tab.Screen
+        name="Alertas"
+        getComponent={() => require('./src/screens/NotificationsScreen').default}
+        options={{ tabBarBadge: unreadCount || undefined, tabBarBadgeStyle: { backgroundColor: colors.danger } }}
+      />
       <Tab.Screen name="Perfil" getComponent={() => require('./src/screens/ProfileScreen').default} />
     </Tab.Navigator>
   );

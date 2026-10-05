@@ -18,6 +18,10 @@ const RESOURCES = [
   { id: 'reviews', label: 'Reseñas' },
   { id: 'forum_posts', label: 'Foro' },
   { id: 'support_tickets', label: 'Soporte' },
+  { id: 'events', label: 'Eventos' },
+  { id: 'tour_services', label: 'Tours' },
+  { id: 'notifications', label: 'Notificaciones' },
+  { id: 'saved_places', label: 'Lugares guardados' },
 ];
 
 const RESOURCE_ICONS = {
@@ -28,6 +32,10 @@ const RESOURCE_ICONS = {
   reviews: 'star',
   forum_posts: 'chatbubbles',
   support_tickets: 'help-buoy',
+  events: 'calendar',
+  tour_services: 'compass',
+  notifications: 'notifications',
+  saved_places: 'bookmark',
 };
 
 const dateParts = (value) => {
@@ -43,6 +51,13 @@ const dateValue = (value) => {
   const parts = dateParts(value);
   if (!parts) return '';
   return `${parts.year}-${String(parts.month + 1).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+};
+
+const localDateTimeValue = (value) => {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  const part = (number) => String(number).padStart(2, '0');
+  return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}T${part(date.getHours())}:${part(date.getMinutes())}`;
 };
 
 const formatDate = (value) => {
@@ -71,6 +86,9 @@ const FILTER_DEFS = {
   reviews: { label: 'Calificación', key: 'calificacion', options: ['5', '4', '3', '2', '1'] },
   forum_posts: { label: 'Categoría', key: 'categoria', options: ['Consejos', 'Preguntas', 'Experiencias', 'Recomendaciones'] },
   support_tickets: { label: 'Estado', key: 'estado', options: ['Enviado', 'En revisión', 'Respondido'] },
+  events: { label: 'Estado', key: 'estado', options: ['Programado', 'En Curso', 'Finalizado', 'Cancelado'] },
+  tour_services: { label: 'Disponibilidad', key: 'activo', options: ['Disponible', 'Inactivo'], matches: (record, value) => String(!!record.activo) === String(value === 'Disponible') },
+  notifications: { label: 'Tipo', key: 'tipo', options: ['Reserva', 'Foro', 'Sistema', 'Promocion'] },
 };
 
 const FIELD_DEFS = {
@@ -129,6 +147,38 @@ const FIELD_DEFS = {
     { key: 'estado', label: 'Estado', select: ['Enviado', 'En revisión', 'Respondido'] },
     { key: 'respuesta', label: 'Respuesta al usuario', multiline: true },
   ],
+  events: [
+    { key: 'destinoId', label: 'Destino donde se realiza', selectDestinations: true, required: true },
+    { key: 'titulo', label: 'Nombre del evento', required: true },
+    { key: 'descripcion', label: 'Descripción', multiline: true },
+    { key: 'fechaInicio', label: 'Fecha y hora de inicio', date: true, dateTime: true, required: true },
+    { key: 'fechaFin', label: 'Fecha y hora de finalización', date: true, dateTime: true, required: true },
+    { key: 'esGratuito', label: '¿Es gratuito?', boolean: true },
+    { key: 'precioEntrada', label: 'Precio de entrada', number: true },
+    { key: 'estado', label: 'Estado', select: ['Programado', 'En Curso', 'Finalizado', 'Cancelado'] },
+  ],
+  tour_services: [
+    { key: 'guiaUsuarioId', label: 'Guía responsable', selectGuides: true, required: true },
+    { key: 'destinoId', label: 'Destino del tour', selectDestinations: true, required: true },
+    { key: 'titulo', label: 'Nombre del tour', required: true },
+    { key: 'descripcion', label: 'Descripción', multiline: true },
+    { key: 'duracionHoras', label: 'Duración en horas', number: true },
+    { key: 'precioPorPersona', label: 'Precio por persona', number: true, required: true },
+    { key: 'incluye', label: '¿Qué incluye?', commaList: true, placeholder: 'Guía, entrada al parque, hidratación' },
+    { key: 'activo', label: 'Tour disponible', boolean: true },
+  ],
+  notifications: [
+    { key: 'usuarioId', label: 'Enviar a la cuenta', selectAccounts: true, required: true },
+    { key: 'titulo', label: 'Título', required: true },
+    { key: 'mensaje', label: 'Mensaje', multiline: true, required: true },
+    { key: 'tipo', label: 'Tipo', select: ['Reserva', 'Foro', 'Sistema', 'Promocion'] },
+    { key: 'enlaceAccion', label: 'Enlace de acción (opcional)' },
+  ],
+  saved_places: [
+    { key: 'usuarioId', label: 'Cuenta del viajero', selectAccounts: true, required: true },
+    { key: 'destinoId', label: 'Lugar guardado', selectDestinations: true, required: true },
+    { key: 'coleccionPersonal', label: 'Colección personal' },
+  ],
 };
 
 const DEFAULTS = {
@@ -139,10 +189,16 @@ const DEFAULTS = {
   reviews: { calificacion: 5, comentario: '', tipoViajero: 'Solo', temporada: 'Temporada Alta', tipoPresupuesto: 'Moderado', pros: [], contras: [] },
   forum_posts: { titulo: '', contenido: '', categoria: 'Consejos', respuestas: [] },
   support_tickets: { asunto: '', mensaje: '', estado: 'Enviado', respuesta: '' },
+  events: { titulo: '', descripcion: '', fechaInicio: new Date().toISOString(), fechaFin: new Date().toISOString(), esGratuito: false, precioEntrada: 0, estado: 'Programado' },
+  tour_services: { titulo: '', descripcion: '', duracionHoras: 1, precioPorPersona: 0, incluye: [], activo: true },
+  notifications: { titulo: '', mensaje: '', tipo: 'Sistema', enlaceAccion: '', leido: false },
+  saved_places: { coleccionPersonal: 'Favoritos', guardadoEn: new Date().toISOString() },
 };
 
 const optionForRecord = (record, resource, field) => {
   if (field.key === 'calificacion') return String(record.calificacion ?? '5');
+  if (field.boolean) return !!record[field.key];
+  if (field.dateTime) return localDateTimeValue(record[field.key]);
   if (field.mapCoordinates) return '';
   if (field.offerList) return (record?.[field.offerList] || []).map((offer) => ({ nombre: String(offer.nombre || ''), precio: String(offer.precio ?? '') }));
   if (field.key === 'alojamientosText') return (record.alojamientos || []).map((offer) => `${offer.nombre}:${offer.precio}`).join(', ');
@@ -167,6 +223,16 @@ const toPayload = (resource, form, original) => {
     const raw = form[field.key] ?? '';
     if (field.mapCoordinates) continue;
     if (field.key === 'latitud' || field.key === 'longitud') continue;
+    if (field.boolean) {
+      result[field.key] = !!raw;
+      continue;
+    }
+    if (field.dateTime) {
+      const date = new Date(raw);
+      if (!Number.isFinite(date.getTime())) throw new Error(`${field.label} necesita una fecha y hora válidas.`);
+      result[field.key] = date.toISOString();
+      continue;
+    }
     if (field.offerList) {
       result[field.offerList] = (Array.isArray(raw) ? raw : [])
         .map((offer) => ({ nombre: String(offer.nombre || '').trim(), precio: String(offer.precio ?? '').trim() }))
@@ -207,6 +273,10 @@ const describeRecord = (record, resource) => {
   if (resource === 'users') return `${record.correo || ''} · ${record.rol || 'usuario'}`;
   if (resource === 'destinations') return `${record.ciudad || ''} · ${record.pais || ''}`;
   if (resource === 'bookings') return `${record.titulo || ''} · ${record.estado || ''}`;
+  if (resource === 'events') return `${record.estado || ''} · ${record.fechaInicio ? new Date(record.fechaInicio).toLocaleDateString('es-SV') : ''}`;
+  if (resource === 'tour_services') return `${record.activo ? 'Disponible' : 'Inactivo'} · $${record.precioPorPersona ?? 0} por persona`;
+  if (resource === 'notifications') return `${record.tipo || ''} · ${record.leido ? 'Leída' : 'No leída'}`;
+  if (resource === 'saved_places') return record.coleccionPersonal || 'Favoritos';
   if (resource === 'itineraries') return record.titulo || '';
   if (resource === 'reviews') return `${record.calificacion || ''} ★ · ${record.comentario || ''}`;
   if (resource === 'forum_posts') return record.contenido || '';
@@ -220,6 +290,8 @@ function recordName(record, resource) {
   if (resource === 'itineraries') return record.titulo || 'Itinerario';
   if (resource === 'reviews') return record.titulo || 'Reseña';
   if (resource === 'forum_posts') return record.titulo || 'Publicación';
+  if (resource === 'events' || resource === 'tour_services' || resource === 'notifications') return record.titulo || 'Registro';
+  if (resource === 'saved_places') return record.destinoId || 'Lugar guardado';
   return record.asunto || 'Consulta';
 }
 
@@ -319,6 +391,8 @@ export default function AdminScreen({ navigation, initialResource = null }) {
   const openCreate = () => {
     const defaults = { ...DEFAULTS[resource] };
     if (resource !== 'destinations' && resource !== 'users' && accounts[0]) defaults.usuarioId = accounts[0]._id;
+    if (FIELD_DEFS[resource].some((field) => field.key === 'destinoId') && destinations[0]) defaults.destinoId = destinations[0]._id;
+    if (resource === 'tour_services') defaults.guiaUsuarioId = accounts.find((account) => account.rol === 'guia')?._id || '';
     const initialForm = formForRecord(resource, defaults);
     if (resource === 'users') initialForm.password = '';
     if (resource === 'destinations') setPickedCoordinate({ lat: defaults.ubicacion.coordinates[1], lon: defaults.ubicacion.coordinates[0] });
@@ -663,6 +737,11 @@ export default function AdminScreen({ navigation, initialResource = null }) {
             if (field.onlyCreate && editingId) return null;
             const choices = field.select
               ? field.select.map((option) => ({ label: option, value: option }))
+              : field.selectGuides
+                ? accounts
+                  .filter((account) => account.rol === 'guia' && `${account.nombreCompleto} ${account.correo}`.toLocaleLowerCase().includes((choiceSearch[field.key] || '').toLocaleLowerCase()))
+                  .slice(0, 30)
+                  .map((account) => ({ label: `${account.nombreCompleto} · ${account.correo}`, value: account._id }))
               : field.selectAccounts
                 ? accounts
                   .filter((account) => `${account.nombreCompleto} ${account.correo}`.toLocaleLowerCase().includes((choiceSearch[field.key] || '').toLocaleLowerCase()))
@@ -688,6 +767,21 @@ export default function AdminScreen({ navigation, initialResource = null }) {
                       <Text style={s.mapPickerButtonText}>Elegir ubicación en el mapa</Text>
                     </TouchableOpacity>
                   </View>
+                ) : field.boolean ? (
+                  <TouchableOpacity
+                    style={s.booleanButton}
+                    onPress={() => setForm((current) => ({ ...current, [field.key]: !current[field.key] }))}
+                    disabled={saving}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: !!form[field.key] }}
+                  >
+                    <Ionicons
+                      name={form[field.key] ? 'checkbox' : 'square-outline'}
+                      size={22}
+                      color={form[field.key] ? colors.primary : colors.muted}
+                    />
+                    <Text style={s.booleanText}>{form[field.key] ? 'Sí' : 'No'}</Text>
+                  </TouchableOpacity>
                 ) : field.offerList ? (
                   <View style={s.offerList}>
                     {(form[field.key] || []).map((offer, index) => (
@@ -734,18 +828,34 @@ export default function AdminScreen({ navigation, initialResource = null }) {
                   </View>
                 ) : field.date ? (
                   <View>
-                    <TouchableOpacity
-                      style={s.dateButton}
-                      onPress={() => openDatePicker(field.key, form[field.key])}
-                      disabled={saving}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${field.label}: ${formatDate(form[field.key]) || 'Selecciona una fecha'}`}
-                    >
-                      <Text style={form[field.key] ? s.selectValue : s.selectPlaceholder}>
-                        {formatDate(form[field.key]) || 'Selecciona una fecha'}
-                      </Text>
-                      <Ionicons name="calendar-outline" size={20} color={colors.primary} />
-                    </TouchableOpacity>
+                    <View style={field.dateTime && s.dateTimeRow}>
+                      <TouchableOpacity
+                        style={[s.dateButton, field.dateTime && s.dateButtonFlexible]}
+                        onPress={() => openDatePicker(field.key, form[field.key])}
+                        disabled={saving}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${field.label}: ${formatDate(form[field.key]) || 'Selecciona una fecha'}`}
+                      >
+                        <Text style={form[field.key] ? s.selectValue : s.selectPlaceholder}>
+                          {formatDate(form[field.key]) || 'Selecciona una fecha'}
+                        </Text>
+                        <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+                      </TouchableOpacity>
+                      {field.dateTime && (
+                        <TextInput
+                          style={s.timeInput}
+                          value={/\d{2}:\d{2}/.exec(String(form[field.key] || ''))?.[0] || ''}
+                          onChangeText={(time) => setForm((current) => {
+                            const date = dateValue(current[field.key]) || dateValue(new Date().toISOString());
+                            return { ...current, [field.key]: `${date}T${time}` };
+                          })}
+                          placeholder="HH:MM"
+                          keyboardType="numbers-and-punctuation"
+                          editable={!saving}
+                          accessibilityLabel={`Hora para ${field.label}`}
+                        />
+                      )}
+                    </View>
                     {datePickerField === field.key && (() => {
                       const year = datePickerMonth.getFullYear();
                       const month = datePickerMonth.getMonth();
@@ -792,7 +902,10 @@ export default function AdminScreen({ navigation, initialResource = null }) {
                                   key={value}
                                   style={[s.calendarDay, selected && s.calendarSelectedDay]}
                                   onPress={() => {
-                                    setForm((current) => ({ ...current, [field.key]: value }));
+                                    setForm((current) => {
+                                      const time = /T(\d{2}:\d{2})/.exec(String(current[field.key] || ''))?.[1] || '09:00';
+                                      return { ...current, [field.key]: `${value}${field.dateTime ? `T${time}` : ''}` };
+                                    });
                                     setDatePickerField(null);
                                   }}
                                   disabled={saving}
@@ -830,7 +943,7 @@ export default function AdminScreen({ navigation, initialResource = null }) {
                       <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={21} color={colors.muted} />
                     </TouchableOpacity>
                   </View>
-                ) : field.select || field.selectAccounts || field.selectDestinations ? (
+                ) : field.select || field.selectAccounts || field.selectGuides || field.selectDestinations ? (
                   <View>
                     <TouchableOpacity
                       style={s.selectButton}
@@ -846,10 +959,10 @@ export default function AdminScreen({ navigation, initialResource = null }) {
                     </TouchableOpacity>
                     {expandedChoiceField === field.key && (
                       <View style={s.choicePanel}>
-                        {(field.selectAccounts || field.selectDestinations) && (
+                        {(field.selectAccounts || field.selectGuides || field.selectDestinations) && (
                           <TextInput
                             style={s.fieldInput}
-                            placeholder={field.selectAccounts ? 'Buscar por nombre o correo' : 'Buscar lugar por nombre o ciudad'}
+                            placeholder={field.selectDestinations ? 'Buscar lugar por nombre o ciudad' : field.selectGuides ? 'Buscar guía por nombre o correo' : 'Buscar por nombre o correo'}
                             value={choiceSearch[field.key] || ''}
                             onChangeText={(value) => setChoiceSearch((current) => ({ ...current, [field.key]: value }))}
                           />
@@ -1002,7 +1115,12 @@ const s = StyleSheet.create({
   field: { marginBottom: 13 },
   fieldLabel: { color: colors.text, fontWeight: '700', fontSize: 13, marginBottom: 6 },
   fieldInput: { minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, color: colors.text },
+  booleanButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12 },
+  booleanText: { color: colors.text, fontWeight: '600', marginLeft: 9 },
+  dateTimeRow: { flexDirection: 'row', alignItems: 'center' },
   dateButton: { minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dateButtonFlexible: { flex: 1 },
+  timeInput: { width: 88, minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 10, color: colors.text, marginLeft: 7, textAlign: 'center' },
   calendar: { backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 7 },
   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   calendarNavButton: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E5F4F3' },

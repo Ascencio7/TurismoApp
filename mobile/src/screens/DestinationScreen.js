@@ -20,7 +20,8 @@ const Action = ({ icon, label, onPress, active }) => (
 
 export default function DestinationScreen({ route, navigation }) {
   const {
-    user, destinations, favorites, toggleFav, ratingOf, reviews, itineraries, addToDay, addItinerary, reserve,
+    user, destinations, favorites, events, tourServices, savedPlaces, savePlace, removeSavedPlaces,
+    ratingOf, reviews, itineraries, addToDay, addItinerary, reserve,
     addDestinationPhoto, removeDestinationPhoto,
   } = useApp();
   const dest = destinations.find((d) => d.id === route.params.id);
@@ -31,6 +32,8 @@ export default function DestinationScreen({ route, navigation }) {
   const [width, setWidth] = useState(0);
   const [page, setPage] = useState(0);
   const [photoUrl, setPhotoUrl] = useState('');
+  const [saveModalVisible, setSaveModalVisible] = useState(false);
+  const [collectionName, setCollectionName] = useState('Favoritos');
 
   useEffect(() => {
     if (!dest) return;
@@ -46,6 +49,9 @@ export default function DestinationScreen({ route, navigation }) {
   const rating = ratingOf(dest.id, dest.rating);
   const count = Math.max(reviews.filter((r) => r.destId === dest.id).length, dest.reviewsCount || 0);
   const faved = favorites.includes(dest.id);
+  const placeSaves = savedPlaces.filter((place) => place.destId === dest.id);
+  const destinationEvents = events.filter((event) => event.destId === dest.id && event.status !== 'Cancelado');
+  const destinationTours = tourServices.filter((tour) => tour.destId === dest.id && tour.active);
   const canEditPhotos = ['admin', 'guia'].includes(user?.role);
   const images = dest.images || [];
 
@@ -75,6 +81,31 @@ export default function DestinationScreen({ route, navigation }) {
         }
       } },
     ]);
+
+  const saveToCollection = async () => {
+    setSaving(true);
+    try {
+      await savePlace(dest.id, collectionName);
+      setSaveModalVisible(false);
+      Alert.alert('Lugar guardado', `Se agregó a la colección “${collectionName.trim() || 'Favoritos'}”.`);
+    } catch (error) {
+      Alert.alert('No se guardó', error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeFromSavedPlaces = async () => {
+    setSaving(true);
+    try {
+      await removeSavedPlaces(placeSaves.map((place) => place.id));
+      setSaveModalVisible(false);
+    } catch (error) {
+      Alert.alert('No se pudo quitar', error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const directions = () => navigation.navigate('Ruta', { id: dest.id });
 
@@ -137,7 +168,10 @@ export default function DestinationScreen({ route, navigation }) {
         </View>
 
         <View style={s.actions}>
-          <Action icon={faved ? 'heart' : 'heart-outline'} label={faved ? 'Guardado' : 'Guardar'} active={faved} onPress={() => toggleFav(dest.id)} />
+          <Action icon={faved ? 'heart' : 'heart-outline'} label={faved ? 'Guardado' : 'Guardar'} active={faved} onPress={() => {
+            setCollectionName(placeSaves[0]?.collection || 'Favoritos');
+            setSaveModalVisible(true);
+          }} />
           <Action icon="chatbubbles-outline" label="Reseñas" onPress={() => navigation.navigate('Reseñas', { id: dest.id })} />
           <Action icon="calendar-outline" label="A mi viaje" onPress={() => setModal(true)} />
           {hasCoords(dest) && <Action icon="navigate-outline" label="Cómo llegar" onPress={directions} />}
@@ -189,6 +223,39 @@ export default function DestinationScreen({ route, navigation }) {
           ))}
         </Section>
 
+        <Section title="🎉 Eventos y festividades">
+          {destinationEvents.length === 0 && <Text style={s.muted}>No hay eventos publicados para este destino.</Text>}
+          {destinationEvents.map((event) => (
+            <View key={event.id} style={[s.box, s.eventCard]}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.bold}>{event.title}</Text>
+                {!!event.description && <Text style={[s.muted, { marginTop: 4 }]}>{event.description}</Text>}
+                <Text style={[s.muted, { marginTop: 5 }]}>
+                  {new Date(event.start).toLocaleString('es-SV', { dateStyle: 'medium', timeStyle: 'short' })}
+                  {event.end ? ` · hasta ${new Date(event.end).toLocaleString('es-SV', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
+                </Text>
+                <Text style={s.eventBadge}>{event.status} · {event.free ? 'Entrada gratuita' : `$${event.price}`}</Text>
+              </View>
+            </View>
+          ))}
+        </Section>
+
+        <Section title="🧭 Tours guiados">
+          {destinationTours.length === 0 && <Text style={s.muted}>No hay tours disponibles para este destino.</Text>}
+          {destinationTours.map((tour) => (
+            <View key={tour.id} style={[s.box, s.offer]}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={s.bold}>{tour.title}</Text>
+                {!!tour.description && <Text style={[s.muted, { marginTop: 3 }]}>{tour.description}</Text>}
+                {!!tour.duration && <Text style={s.muted}>Duración: {tour.duration} horas</Text>}
+                {!!tour.includes.length && <Text style={s.muted}>Incluye: {tour.includes.join(', ')}</Text>}
+                <Text style={s.price}>${tour.price} <Text style={s.muted}>/ persona</Text></Text>
+              </View>
+              <Btn title="Reservar" onPress={() => book('Tour', { name: tour.title, price: tour.price })} />
+            </View>
+          ))}
+        </Section>
+
         {canEditPhotos && (
           <Section title="📷 Fotos del destino (guía/admin)">
             {images.length === 0 && <Text style={s.muted}>Este destino no tiene fotos todavía.</Text>}
@@ -208,6 +275,32 @@ export default function DestinationScreen({ route, navigation }) {
           </Section>
         )}
       </View>
+
+      <Modal visible={saveModalVisible} transparent animationType="slide" onRequestClose={() => setSaveModalVisible(false)}>
+        <View style={s.overlay}>
+          <View style={s.sheet}>
+            <Text style={s.h}>Guardar en una colección</Text>
+            {placeSaves.length > 0 && (
+              <Text style={s.muted}>
+                Ya está guardado en: {placeSaves.map((place) => place.collection).join(', ')}.
+              </Text>
+            )}
+            <TextInput
+              style={s.input}
+              placeholder="Nombre de la colección (por ejemplo: Playas)"
+              value={collectionName}
+              onChangeText={setCollectionName}
+              editable={!saving}
+              maxLength={60}
+            />
+            <Btn title={saving ? 'Guardando…' : 'Guardar en esta colección'} onPress={saveToCollection} disabled={saving || !collectionName.trim()} />
+            {placeSaves.length > 0 && (
+              <Btn title={saving ? 'Actualizando…' : 'Quitar de todas mis colecciones'} kind="danger" onPress={removeFromSavedPlaces} disabled={saving} style={{ marginTop: 8 }} />
+            )}
+            <Btn title="Cerrar" kind="ghost" style={{ marginTop: 8 }} onPress={() => setSaveModalVisible(false)} />
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={modal} transparent animationType="slide" onRequestClose={() => setModal(false)}>
         <View style={s.overlay}>
@@ -268,6 +361,8 @@ const s = StyleSheet.create({
   price: { marginTop: 2, fontWeight: '800', color: colors.primary, fontSize: 15 },
   box: { backgroundColor: '#fff', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.border },
   offer: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  eventCard: { marginBottom: 8 },
+  eventBadge: { color: colors.primary, fontSize: 12, fontWeight: '700', marginTop: 6 },
   thumb: { width: 90, height: 70, borderRadius: 10, backgroundColor: colors.border },
   thumbX: { position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,.6)', borderRadius: 10, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, marginVertical: 10, backgroundColor: '#fff' },

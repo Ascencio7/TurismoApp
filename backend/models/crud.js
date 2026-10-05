@@ -136,6 +136,47 @@ const supportTicketSchema = new Schema({
   creadoEn: { type: Date, default: Date.now },
 }, commonOptions);
 
+const eventSchema = new Schema({
+  destinoId: { type: objectId, required: true },
+  titulo: { type: String, required: true, trim: true },
+  descripcion: { type: String, trim: true, default: '' },
+  fechaInicio: { type: Date, required: true },
+  fechaFin: { type: Date, required: true },
+  esGratuito: { type: Boolean, default: false },
+  precioEntrada: { type: double, min: 0, default: 0 },
+  estado: { type: String, required: true, enum: ['Programado', 'En Curso', 'Finalizado', 'Cancelado'] },
+  creadoEn: { type: Date, default: Date.now },
+}, commonOptions);
+
+const tourServiceSchema = new Schema({
+  guiaUsuarioId: { type: objectId, required: true },
+  destinoId: { type: objectId, required: true },
+  titulo: { type: String, required: true, trim: true },
+  descripcion: { type: String, trim: true, default: '' },
+  duracionHoras: { type: double, min: 0.1 },
+  precioPorPersona: { type: double, required: true, min: 0 },
+  incluye: { type: [String], default: [] },
+  activo: { type: Boolean, required: true, default: true },
+  creadoEn: { type: Date, default: Date.now },
+}, commonOptions);
+
+const notificationSchema = new Schema({
+  usuarioId: { type: objectId, required: true },
+  titulo: { type: String, required: true, trim: true },
+  mensaje: { type: String, required: true, trim: true },
+  tipo: { type: String, required: true, enum: ['Reserva', 'Foro', 'Sistema', 'Promocion'] },
+  enlaceAccion: { type: String, trim: true, default: '' },
+  leido: { type: Boolean, required: true, default: false },
+  creadoEn: { type: Date, required: true, default: Date.now },
+}, commonOptions);
+
+const savedPlaceSchema = new Schema({
+  usuarioId: { type: objectId, required: true },
+  destinoId: { type: objectId, required: true },
+  coleccionPersonal: { type: String, trim: true, default: 'Favoritos' },
+  guardadoEn: { type: Date, required: true, default: Date.now },
+}, commonOptions);
+
 module.exports = {
   SupportTicket: mongoose.models.SupportTicket || mongoose.model('SupportTicket', supportTicketSchema, 'support_tickets'),
   ForumPost: mongoose.models.ForumPost || mongoose.model('ForumPost', forumPostSchema, 'forum_posts'),
@@ -143,4 +184,8 @@ module.exports = {
   Itinerary: mongoose.models.Itinerary || mongoose.model('Itinerary', itinerarySchema, 'itineraries'),
   Review: mongoose.models.Review || mongoose.model('Review', reviewSchema, 'reviews'),
   Destination: mongoose.models.Destination || mongoose.model('Destination', destinationSchema, 'destinations'),
+  Event: mongoose.models.Event || mongoose.model('Event', eventSchema, 'events'),
+  TourService: mongoose.models.TourService || mongoose.model('TourService', tourServiceSchema, 'tour_services'),
+  Notification: mongoose.models.Notification || mongoose.model('Notification', notificationSchema, 'notifications'),
+  SavedPlace: mongoose.models.SavedPlace || mongoose.model('SavedPlace', savedPlaceSchema, 'saved_places'),
 };
