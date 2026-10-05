@@ -163,6 +163,38 @@ const IMAGE_EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/web
 function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory = uploadsDirectory) {
   const router = express.Router();
 
+  async function createUserNotification({ userId, title, message, type, actionLink = '' }) {
+    try {
+      await Notification.create({
+        usuarioId: userId,
+        titulo: title,
+        mensaje: message,
+        tipo: type,
+        enlaceAccion: actionLink,
+      });
+    } catch (error) {
+      console.error(`No se pudo crear la notificación "${title}" para ${userId}:`, error);
+    }
+  }
+
+  async function notifyAllUsers({ title, message, type, actionLink = '', excludeUserId }) {
+    try {
+      const filter = { rol: { $ne: 'admin' } };
+      if (excludeUserId) filter._id = { $ne: excludeUserId };
+      const recipients = await userCollection().find(filter, { projection: { _id: 1 } }).toArray();
+      if (!recipients.length) return;
+      await Notification.insertMany(recipients.map(({ _id }) => ({
+        usuarioId: _id,
+        titulo: title,
+        mensaje: message,
+        tipo: type,
+        enlaceAccion: actionLink,
+      })));
+    } catch (error) {
+      console.error(`No se pudieron crear las notificaciones "${title}":`, error);
+    }
+  }
+
   async function authenticate(req, res, next) {
     const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) return res.status(401).json({ error: 'Se requiere iniciar sesión.' });
@@ -598,6 +630,32 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
         const doubleError = normalizeDoubles(path, input);
         if (doubleError) return res.status(400).json({ error: doubleError });
         const record = await model.create(input);
+        if (path === 'bookings') {
+          await createUserNotification({
+            userId: record.usuarioId,
+            title: 'Reserva recibida',
+            message: `Recibimos tu reserva "${record.titulo}" y está pendiente de confirmación.`,
+            type: 'Reserva',
+            actionLink: `/bookings/${record._id}`,
+          });
+        } else if (path === 'forum_posts') {
+          await notifyAllUsers({
+            title: 'Nueva publicación en el foro',
+            message: record.titulo,
+            type: 'Foro',
+            actionLink: `/forum_posts/${record._id}`,
+            excludeUserId: record.usuarioId,
+          });
+        } else if (path === 'events' || path === 'destinations') {
+          const destinationId = path === 'events' ? record.destinoId : record._id;
+          await notifyAllUsers({
+            title: path === 'events' ? 'Nueva actividad' : 'Nuevo destino',
+            message: record.titulo || record.nombre,
+            type: 'Promocion',
+            actionLink: destinationId ? `/destinations/${destinationId}` : '',
+            excludeUserId: req.currentUser._id,
+          });
+        }
         if (path === 'saved_places') {
           await userCollection().updateOne(
             { _id: record.usuarioId },
@@ -635,14 +693,24 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
             }
           }
           if (path === 'support_tickets' && req.currentUser.rol !== 'admin') {
-  delete updates.estado;
-  delete updates.respuesta;
-}
+            delete updates.estado;
+            delete updates.respuesta;
+          }
           const doubleError = normalizeDoubles(path, updates);
           if (doubleError) return res.status(400).json({ error: doubleError });
           const previousDestino = record.destinoId;
+          const previousBookingStatus = path === 'bookings' ? record.estado : null;
           record.set(updates);
           await record.save();
+          if (path === 'bookings' && previousBookingStatus !== record.estado && String(record.usuarioId) !== String(req.currentUser._id)) {
+            await createUserNotification({
+              userId: record.usuarioId,
+              title: 'Actualización de tu reserva',
+              message: `Tu reserva "${record.titulo}" ahora está: ${record.estado}.`,
+              type: 'Reserva',
+              actionLink: `/bookings/${record._id}`,
+            });
+          }
           if (path === 'saved_places' && String(previousDestino) !== String(record.destinoId)) {
             await userCollection().updateOne(
               { _id: record.usuarioId },
@@ -704,6 +772,15 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
       if (!post) return res.status(404).json({ error: 'Publicación no encontrada.' });
       post.respuestas.push({ usuarioId: req.currentUser._id, comentario });
       await post.save();
+      if (String(post.usuarioId) !== String(req.currentUser._id)) {
+        await createUserNotification({
+          userId: post.usuarioId,
+          title: 'Respondieron a tu publicación',
+          message: `Hay una nueva respuesta en "${post.titulo}".`,
+          type: 'Foro',
+          actionLink: `/forum_posts/${post._id}`,
+        });
+      }
       return res.status(201).json(post.respuestas.at(-1));
     } catch (error) {
       return handleError(error, res);

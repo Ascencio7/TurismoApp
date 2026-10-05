@@ -52,8 +52,10 @@ export default function NotificationsScreen({ navigation }) {
     try {
       if (!notification.read) await markNotificationRead(notification.id);
       const bookingMatch = notification.actionLink.match(/^\/bookings(?:\/|$)/);
+      const forumMatch = notification.actionLink.match(/^\/forum_posts(?:\/|$)/);
       const destinationMatch = notification.actionLink.match(/^\/destinations\/([a-f0-9]{24})$/i);
       if (bookingMatch) navigation.navigate('Viajes');
+      else if (forumMatch) navigation.navigate('Foro');
       else if (destinationMatch) navigation.getParent()?.navigate('Destino', { id: destinationMatch[1] });
     } catch (error) {
       Alert.alert('No se actualizó la notificación', error.message);

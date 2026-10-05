@@ -12,13 +12,15 @@ El servidor Express (`npm start`) expone estos recursos bajo `http://<IP-DE-LA-P
 | Consultas de soporte | `/support_tickets` | Solo registros propios; admin ve todas | Solo registros propios; admin puede gestionar todas |
 | Eventos | `/events` | Pública | Solo admin |
 | Tours guiados | `/tour_services` | Pública para tours activos; los guías ven sus propios tours | El guía propietario o admin |
-| Notificaciones | `/notifications` | Solo registros propios; admin ve todas | Admin las crea; cada usuario solo puede cambiar `leido` en las propias |
+| Notificaciones | `/notifications` | Solo registros propios; admin ve todas | Admin puede crearlas; el backend también genera avisos de actividad. Cada usuario solo puede cambiar `leido` en las propias |
 | Lugares guardados | `/saved_places` | Solo registros propios; admin ve todos | Solo registros propios; admin puede gestionar todos |
 | Usuarios | `/admin/users` | Solo admin | Admin puede editar, asignar roles y eliminar otras cuentas; no puede eliminar su propia cuenta ni al último administrador |
 
 Cada recurso admite `GET /recurso`, `GET /recurso/:id`, `POST /recurso`, `PUT` o `PATCH /recurso/:id` y `DELETE /recurso/:id`. Las listas aceptan `?limit=N` (máximo 100). Las operaciones protegidas reciben `Authorization: Bearer <token>` usando el token de login existente. El servidor obtiene el `usuarioId` del token; no se debe enviar ese campo al crear ni se puede cambiar al actualizar.
 
 Las listas aceptan `?limit=N` (máximo 100) y `?skip=N` para paginar. Un admin puede asignar el propietario de un registro al crearlo; el propietario no se puede cambiar al actualizar.
+
+La API crea notificaciones automáticamente para acciones nuevas: al registrar una reserva y cuando un administrador cambia su estado; cuando alguien responde a una publicación (aviso al autor) o crea una publicación (aviso a los demás usuarios); y cuando se crea un evento o destino (aviso a usuarios y guías). Los avisos no se generan retroactivamente para registros creados antes del despliegue.
 
 ## Novedades
 
