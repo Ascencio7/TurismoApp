@@ -227,7 +227,20 @@ check(
   check('otro usuario no lo ve → 404', iOther.status === 404);
   const iPub = await call('GET', '/itineraries');
   check('listar sin sesión → 401', iPub.status === 401);
-
+console.log('\n# Notificaciones');
+const nc = await call('POST', '/notifications', {
+  usuarioId: b.user.id,
+  titulo: 'Prueba',
+  mensaje: 'Mensaje de prueba',
+  tipo: 'Sistema',
+}, ta); // idealmente admin o el propio usuario
+check('crear notificación', nc.status === 201);
+const nl = await call('GET', '/notifications', null, tb);
+check('listar mis notificaciones', nl.status === 200 && nl.data.some((n) => n._id === nc.data._id));
+const nr = await call('PATCH', `/notifications/${nc.data._id}`, { leido: true }, tb);
+check('marcar como leída', nr.status === 200 && nr.data.leido === true);
+const nd = await call('DELETE', `/notifications/${nc.data._id}`, null, tb);
+check('borrar notificación', nd.status === 200);
   console.log('\n# Reservas (privadas)');
   const bc = await call('POST', '/bookings', { destinoId: destId, tipo: 'Alojamiento', titulo: 'Hostal Prueba', fechaInicio: now, precioTotal: 25, estado: 'Pendiente' }, tb);
   check('crear reserva', bc.status === 201, JSON.stringify(bc.data));

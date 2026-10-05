@@ -20,6 +20,7 @@ function Tabs() {
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
+         title: route.name,
         headerStyle: { backgroundColor: colors.primary },
         headerTintColor: '#fff',
         tabBarActiveTintColor: colors.primary,

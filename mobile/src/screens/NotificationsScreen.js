@@ -13,9 +13,16 @@ const iconForType = (type) => ({
 })[type] || 'notifications-outline';
 
 export default function NotificationsScreen({ navigation }) {
-  const { notifications, markNotificationRead, refreshNotifications } = useApp();
+  const {
+    notifications,
+    markNotificationRead,
+    refreshNotifications,
+    deleteNotification,
+    deleteAllNotifications,
+  } = useApp();
   const [refreshing, setRefreshing] = useState(false);
   const [openingId, setOpeningId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const [loadError, setLoadError] = useState('');
 
   const onRefresh = useCallback(async () => {
@@ -64,6 +71,52 @@ export default function NotificationsScreen({ navigation }) {
     }
   };
 
+  const confirmDelete = (notification) => {
+    Alert.alert(
+      'Eliminar alerta',
+      `¿Eliminar “${notification.title}”?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            setDeletingId(notification.id);
+            try {
+              await deleteNotification(notification.id);
+            } catch (error) {
+              Alert.alert('No se eliminó la alerta', error.message);
+            } finally {
+              setDeletingId(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const confirmDeleteAll = () => {
+    if (!notifications.length) return;
+    Alert.alert(
+      'Eliminar todas las alertas',
+      '¿Seguro que quieres borrar todas tus notificaciones?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar todas',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteAllNotifications();
+            } catch (error) {
+              Alert.alert('No se eliminaron todas', error.message);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   return (
     <FlatList
       style={s.page}
@@ -71,7 +124,22 @@ export default function NotificationsScreen({ navigation }) {
       data={notifications}
       keyExtractor={(item) => item.id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      ListHeaderComponent={loadError ? <Text style={s.loadError}>No se pudieron cargar las alertas: {loadError}</Text> : null}
+      ListHeaderComponent={
+        <View>
+          {loadError ? <Text style={s.loadError}>No se pudieron cargar las alertas: {loadError}</Text> : null}
+          {notifications.length > 0 && (
+            <TouchableOpacity
+              onPress={confirmDeleteAll}
+              style={s.clearAll}
+              accessibilityRole="button"
+              accessibilityLabel="Eliminar todas las alertas"
+            >
+              <Ionicons name="trash-outline" size={16} color={colors.danger} />
+              <Text style={s.clearAllText}>Eliminar todas</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      }
       ListEmptyComponent={(
         <View style={s.empty}>
           <Ionicons name={loadError ? 'cloud-offline-outline' : 'notifications-off-outline'} size={42} color={colors.muted} />
@@ -83,7 +151,7 @@ export default function NotificationsScreen({ navigation }) {
         <TouchableOpacity
           style={[s.card, !item.read && s.unreadCard]}
           onPress={() => openNotification(item)}
-          disabled={openingId === item.id}
+          disabled={openingId === item.id || deletingId === item.id}
           accessibilityRole="button"
           accessibilityLabel={`${item.read ? '' : 'No leída. '}${item.title}. ${item.message}`}
         >
@@ -100,6 +168,21 @@ export default function NotificationsScreen({ navigation }) {
               {item.type} · {item.createdAt ? new Date(item.createdAt).toLocaleString('es-SV', { dateStyle: 'medium', timeStyle: 'short' }) : ''}
             </Text>
           </View>
+
+          <TouchableOpacity
+            onPress={() => confirmDelete(item)}
+            disabled={deletingId === item.id}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={s.deleteBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`Eliminar alerta ${item.title}`}
+          >
+            <Ionicons
+              name={deletingId === item.id ? 'hourglass-outline' : 'trash-outline'}
+              size={20}
+              color={colors.danger}
+            />
+          </TouchableOpacity>
         </TouchableOpacity>
       )}
     />
@@ -114,6 +197,8 @@ const s = StyleSheet.create({
   emptyTitle: { color: colors.text, fontWeight: '800', fontSize: 17, marginTop: 12 },
   muted: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 5 },
   loadError: { color: colors.danger, fontSize: 13, marginBottom: 12 },
+  clearAll: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', paddingVertical: 6, paddingHorizontal: 8, marginBottom: 6 },
+  clearAllText: { color: colors.danger, fontWeight: '700', marginLeft: 4, fontSize: 13 },
   card: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 13, marginBottom: 9 },
   unreadCard: { borderColor: '#9DD6D4', backgroundColor: '#F4FBFA' },
   iconWrap: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF2F4', marginRight: 11 },
@@ -124,4 +209,5 @@ const s = StyleSheet.create({
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary, marginLeft: 8 },
   message: { color: colors.text, fontSize: 13, lineHeight: 19, marginTop: 4 },
   meta: { color: colors.muted, fontSize: 11, marginTop: 7 },
+  deleteBtn: { padding: 8, marginLeft: 6, alignSelf: 'center' },
 });

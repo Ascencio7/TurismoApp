@@ -434,7 +434,30 @@ export function AppProvider({ children }) {
     const records = await crud('notifications', token).list();
     setNotifications(records.map(mapNotification));
   }, []);
-
+const deleteNotification = useCallback(async (id) => {
+  const token = await AsyncStorage.getItem('token');
+  // Optimista: quita de la UI primero
+  setNotifications((items) => items.filter((item) => item.id !== id));
+  try {
+    await crud('notifications', token).remove(id);
+  } catch (error) {
+    // Si falla el backend, recarga para restaurar el estado real
+    try { await refreshNotifications(); } catch {}
+    throw error;
+  }
+}, [refreshNotifications]);
+//Para eliminar los elementos de notificaciones.
+const deleteAllNotifications = useCallback(async () => {
+  const token = await AsyncStorage.getItem('token');
+  const snapshot = notifications;
+  setNotifications([]);
+  try {
+    await Promise.all(snapshot.map((item) => crud('notifications', token).remove(item.id)));
+  } catch (error) {
+    try { await refreshNotifications(); } catch {}
+    throw error;
+  }
+}, [notifications, refreshNotifications]);
   const prefsPayload = (p) => ({ tiposDeViaje: p.types, intereses: p.interests, categoriaPresupuesto: budgetToDb(p.budget) });
 
   const updatePrefs = async (next) => {
@@ -592,7 +615,7 @@ export function AppProvider({ children }) {
       ready, user, destinations, dataSource, refresh, prefs, favorites, itineraries, reservations, reviews, posts, tickets,
       register, login, changePassword, uploadProfilePhoto, logout, toggleFav, togglePref, setBudgetPref, addDestinationPhoto, removeDestinationPhoto, addItinerary, removeItinerary, addDay, addToDay, removeFromDay,
       reserve, cancelReservation, saveTourService, deleteTourService, addReview, removeReview, addPost, updatePost, removePost, replyPost, addTicket, ratingOf,
-      events, tourServices, notifications, savedPlaces, savePlace, removeSavedPlace, removeSavedPlaces, markNotificationRead, refreshNotifications
+      events, tourServices, notifications, savedPlaces, savePlace, removeSavedPlace, removeSavedPlaces, markNotificationRead, refreshNotifications, deleteNotification, deleteAllNotifications
     }}>
       {children}
     </Ctx.Provider>

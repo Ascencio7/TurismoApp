@@ -23,6 +23,7 @@
 - Búsqueda por calificación (★3+, ★4+, ★4.5+). Los filtros de tipo e intereses también incluyen los valores que existan en Atlas.
 - Deslizar hacia abajo en Explorar para recargar.
 - API: filtros `?q, ciudad, tipoViaje, intereses, presupuesto, minCalificacion` y cercanía `?lat&lng&km` (ver `backend/CRUD_API.md`).
+- Eliminar notificaciones: se añadió un botón para eliminar todas las alertas y/o cualquier alerta que el usuario desee eliminar.
 
 ## Mapa y "Cómo llegar" (dentro de la app)
 - **Un solo mapa para Android, iPhone y web:** Leaflet + OpenStreetMap, **sin API key de Google**. Se quitó `react-native-maps`: en Android salía negro porque Google exige una key con facturación.

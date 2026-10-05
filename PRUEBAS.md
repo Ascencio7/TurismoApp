@@ -1,6 +1,6 @@
 # Reporte de pruebas — TurismoApp
 
-Fecha: 4 de octubre de 2026 · Probado contra MongoDB Atlas (`turismo_sv`) 
+Fecha: 5 de octubre de 2026 · Probado con base de datos MongoDB Atlas (`turismo_sv`), desplegado con Render
 ## 1\. Pruebas automáticas del backend
 
 
@@ -9,7 +9,7 @@ cd backend
 npm start          # en una terminal  
 npm test           # en otra terminal
 ```
-Última ejecución: ****82 OK, 0 fallos****
+Última ejecución: ****86 OK, 0 fallos****
 
 | Área           | Qué se prueba                                                                                                                                                                                                                                    |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -70,9 +70,9 @@ Cada prueba crea algo, ****recarga la app**** y comprueba que siga apareciendo.
 11.  ****Prueba de cambio de contraseña****: se corrigió el test para que use un token fresco tras las migraciones de hash y la contraseña vigente real (`ClaveAlterna123!`), evitando falsos negativos por usar un JWT emitido antes de las migraciones.
 12.  ****Diagnóstico del validador****: el `catch` del test imprime `error.errInfo` cuando `code === 121`, lo que permitió identificar cada rechazo de Atlas sin acceso al panel.
 
-## 4. Pendiente de probar en celular (Expo Go)
+## 4. Pruebas en dispositivos
 
-Las pruebas de arriba se hicieron en la versión web. En el celular hay que repetir:
+Las pruebas marcadas se hicieron en la versión de android y web:
 
 - [✔] Registro y login
 - [✔] Mapa (OpenStreetMap): se ven calles, marcadores y "Cerca de mí"
