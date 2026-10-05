@@ -270,6 +270,16 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
     return res.status(500).json({ error: 'Error interno al procesar la solicitud.' });
   }
 
+  function handleProfilePhotoError(error, res) {
+    console.error('Error al actualizar foto de perfil:', error);
+    if (['EACCES', 'EROFS', 'ENOSPC', 'ENOTDIR'].includes(error.code)) {
+      return res.status(500).json({
+        error: 'El servidor no pudo guardar el archivo. Revisa PHOTO_UPLOAD_DIR y los permisos del almacenamiento.',
+      });
+    }
+    return handleError(error, res);
+  }
+
   router.get('/admin/users', authenticate, authorizeAdmin, async (req, res) => {
     try {
     const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
@@ -446,8 +456,14 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
       await users.updateOne({ _id: userId }, { $set: { fotoPerfil } });
       return res.json({ fotoPerfil });
     } catch (error) {
-      if (fotoPerfil) await fs.unlink(path.join(uploadsDirectory, path.basename(fotoPerfil))).catch(() => {});
-      return handleError(error, res);
+      if (fotoPerfil) {
+        try {
+          await fs.unlink(path.join(uploadsDirectory, path.basename(fotoPerfil)));
+        } catch (cleanupError) {
+          console.error('No se pudo limpiar la foto de perfil incompleta:', cleanupError);
+        }
+      }
+      return handleProfilePhotoError(error, res);
     }
   });
 
