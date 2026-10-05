@@ -30,6 +30,27 @@ const RESOURCE_ICONS = {
   support_tickets: 'help-buoy',
 };
 
+const dateParts = (value) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+  if (!match) return null;
+  const [, year, month, day] = match;
+  const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+  if (parsed.getFullYear() !== Number(year) || parsed.getMonth() !== Number(month) - 1 || parsed.getDate() !== Number(day)) return null;
+  return { year: Number(year), month: Number(month) - 1, day: Number(day) };
+};
+
+const dateValue = (value) => {
+  const parts = dateParts(value);
+  if (!parts) return '';
+  return `${parts.year}-${String(parts.month + 1).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+};
+
+const formatDate = (value) => {
+  const parts = dateParts(value);
+  if (!parts) return '';
+  return `${String(parts.day).padStart(2, '0')}/${String(parts.month + 1).padStart(2, '0')}/${parts.year}`;
+};
+
 const FILTER_DEFS = {
   destinations: { label: 'Presupuesto', key: 'presupuesto', options: ['Económico', 'Moderado', 'Lujo'] },
   users: { label: 'Tipo de cuenta', key: 'rol', options: ['usuario', 'guia', 'admin'] },
@@ -75,7 +96,7 @@ const FIELD_DEFS = {
     { key: 'destinoId', label: 'Lugar asociado', selectDestinations: true },
     { key: 'tipo', label: 'Tipo de reserva', select: ['Alojamiento', 'Actividad', 'Tour', 'Transporte'] },
     { key: 'titulo', label: 'Servicio', required: true },
-    { key: 'fechaInicio', label: 'Fecha (AAAA-MM-DD)', placeholder: '2026-12-31' },
+    { key: 'fechaInicio', label: 'Fecha de la reserva', date: true },
     { key: 'precioTotal', label: 'Precio total', number: true },
     { key: 'estado', label: 'Estado', select: ['Pendiente', 'Confirmado', 'Cancelado'] },
   ],
@@ -83,8 +104,8 @@ const FIELD_DEFS = {
     { key: 'usuarioId', label: 'Cuenta del viajero', selectAccounts: true, required: true },
     { key: 'titulo', label: 'Nombre del itinerario', required: true },
     { key: 'descripcion', label: 'Descripción', multiline: true },
-    { key: 'fechaInicio', label: 'Fecha de inicio (AAAA-MM-DD)' },
-    { key: 'fechaFin', label: 'Fecha de fin (AAAA-MM-DD)' },
+    { key: 'fechaInicio', label: 'Fecha de inicio', date: true },
+    { key: 'fechaFin', label: 'Fecha de fin', date: true },
   ],
   reviews: [
     { key: 'usuarioId', label: 'Cuenta del viajero', selectAccounts: true, required: true },
@@ -227,6 +248,8 @@ export default function AdminScreen({ navigation, initialResource = null }) {
   const [mapPickerVisible, setMapPickerVisible] = useState(false);
   const [pickedCoordinate, setPickedCoordinate] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [datePickerField, setDatePickerField] = useState(null);
+  const [datePickerMonth, setDatePickerMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 
   useEffect(() => {
     if (initialResource) {
@@ -303,6 +326,7 @@ export default function AdminScreen({ navigation, initialResource = null }) {
     setEditingRecord(null);
     setPendingPhotos([]);
     setForm(initialForm);
+    setDatePickerField(null);
     setExpandedChoiceField(null);
     setShowPassword(false);
     setEditorVisible(true);
@@ -319,9 +343,17 @@ export default function AdminScreen({ navigation, initialResource = null }) {
     setEditingRecord(record);
     setPendingPhotos([]);
     setForm(initialForm);
+    setDatePickerField(null);
     setExpandedChoiceField(null);
     setShowPassword(false);
     setEditorVisible(true);
+  };
+
+  const openDatePicker = (fieldKey, value) => {
+    const parts = dateParts(value);
+    const current = parts ? new Date(parts.year, parts.month, 1) : new Date();
+    setDatePickerMonth(new Date(current.getFullYear(), current.getMonth(), 1));
+    setDatePickerField(fieldKey);
   };
 
   const saveRecord = async () => {
@@ -700,6 +732,84 @@ export default function AdminScreen({ navigation, initialResource = null }) {
                       <Text style={s.addOfferText}>Agregar {field.offerList === 'alojamientos' ? 'alojamiento' : 'actividad'}</Text>
                     </TouchableOpacity>
                   </View>
+                ) : field.date ? (
+                  <View>
+                    <TouchableOpacity
+                      style={s.dateButton}
+                      onPress={() => openDatePicker(field.key, form[field.key])}
+                      disabled={saving}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${field.label}: ${formatDate(form[field.key]) || 'Selecciona una fecha'}`}
+                    >
+                      <Text style={form[field.key] ? s.selectValue : s.selectPlaceholder}>
+                        {formatDate(form[field.key]) || 'Selecciona una fecha'}
+                      </Text>
+                      <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+                    </TouchableOpacity>
+                    {datePickerField === field.key && (() => {
+                      const year = datePickerMonth.getFullYear();
+                      const month = datePickerMonth.getMonth();
+                      const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7;
+                      const daysInMonth = new Date(year, month + 1, 0).getDate();
+                      const selectedDate = dateValue(form[field.key]);
+                      const weekdays = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+                      return (
+                        <View style={s.calendar}>
+                          <View style={s.calendarHeader}>
+                            <TouchableOpacity
+                              style={s.calendarNavButton}
+                              onPress={() => setDatePickerMonth(new Date(year, month - 1, 1))}
+                              accessibilityRole="button"
+                              accessibilityLabel="Mes anterior"
+                            >
+                              <Ionicons name="chevron-back" size={20} color={colors.primary} />
+                            </TouchableOpacity>
+                            <Text style={s.calendarMonth}>
+                              {datePickerMonth.toLocaleDateString('es-SV', { month: 'long', year: 'numeric' })}
+                            </Text>
+                            <TouchableOpacity
+                              style={s.calendarNavButton}
+                              onPress={() => setDatePickerMonth(new Date(year, month + 1, 1))}
+                              accessibilityRole="button"
+                              accessibilityLabel="Mes siguiente"
+                            >
+                              <Ionicons name="chevron-forward" size={20} color={colors.primary} />
+                            </TouchableOpacity>
+                          </View>
+                          <View style={s.calendarGrid}>
+                            {weekdays.map((weekday, index) => (
+                              <Text key={`weekday-${index}`} style={s.calendarWeekday}>{weekday}</Text>
+                            ))}
+                            {Array.from({ length: firstWeekday }, (_, index) => (
+                              <View key={`empty-${index}`} style={s.calendarDay} />
+                            ))}
+                            {Array.from({ length: daysInMonth }, (_, index) => {
+                              const day = index + 1;
+                              const value = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                              const selected = value === selectedDate;
+                              return (
+                                <TouchableOpacity
+                                  key={value}
+                                  style={[s.calendarDay, selected && s.calendarSelectedDay]}
+                                  onPress={() => {
+                                    setForm((current) => ({ ...current, [field.key]: value }));
+                                    setDatePickerField(null);
+                                  }}
+                                  disabled={saving}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`${day} de ${datePickerMonth.toLocaleDateString('es-SV', { month: 'long' })} de ${year}`}
+                                  accessibilityState={{ selected }}
+                                >
+                                  <Text style={[s.calendarDayText, selected && s.calendarSelectedDayText]}>{day}</Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                          <Text style={s.calendarHint}>Elige el día que corresponda.</Text>
+                        </View>
+                      );
+                    })()}
+                  </View>
                 ) : field.secure ? (
                   <View style={s.passwordInputRow}>
                     <TextInput
@@ -892,6 +1002,18 @@ const s = StyleSheet.create({
   field: { marginBottom: 13 },
   fieldLabel: { color: colors.text, fontWeight: '700', fontSize: 13, marginBottom: 6 },
   fieldInput: { minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, color: colors.text },
+  dateButton: { minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  calendar: { backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 7 },
+  calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  calendarNavButton: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E5F4F3' },
+  calendarMonth: { color: colors.text, fontSize: 15, fontWeight: '700', textTransform: 'capitalize' },
+  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  calendarWeekday: { width: '14.2857%', textAlign: 'center', color: colors.muted, fontSize: 12, fontWeight: '700', paddingVertical: 7 },
+  calendarDay: { width: '14.2857%', height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+  calendarSelectedDay: { backgroundColor: colors.primary },
+  calendarDayText: { color: colors.text, fontSize: 14 },
+  calendarSelectedDayText: { color: '#fff', fontWeight: '700' },
+  calendarHint: { color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 7 },
   passwordInputRow: { flexDirection: 'row', alignItems: 'center' },
   passwordInput: { flex: 1 },
   passwordToggle: { position: 'absolute', right: 12, padding: 6 },
