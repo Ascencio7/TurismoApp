@@ -206,6 +206,16 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
     return next();
   }
 
+  function authorizeSelfOrAdmin(req, res, next) {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ error: 'El identificador no es válido.' });
+    }
+    if (req.currentUser.rol !== 'admin' && String(req.currentUser._id) !== req.params.id) {
+      return res.status(403).json({ error: 'Solo puedes actualizar tu propia foto de perfil.' });
+    }
+    return next();
+  }
+
   function authorizeGuide(req, res, next) {
     if (!['admin', 'guia'].includes(req.currentUser.rol)) {
       return res.status(403).json({ error: 'Solo guías y administradores pueden gestionar tours.' });
@@ -424,10 +434,7 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
     }
   });
 
-  router.post('/admin/users/:id/photo', authenticate, authorizeAdmin, uploadAdminPhoto, async (req, res) => {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({ error: 'El identificador no es válido.' });
-    }
+  router.post('/admin/users/:id/photo', authenticate, authorizeSelfOrAdmin, uploadAdminPhoto, async (req, res) => {
     let fotoPerfil;
     try {
       const users = mongoose.connection.db.collection('users');

@@ -98,15 +98,15 @@ export default function ProfileScreen({ navigation }) {
   };
 
   const chooseProfilePhoto = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Permiso requerido', 'Permite el acceso a tus fotos para elegir una imagen.');
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.82, allowsEditing: true, aspect: [1, 1] });
-    if (result.canceled) return;
     setPhotoBusy(true);
     try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Permiso requerido', 'Permite el acceso a tus fotos para elegir una imagen.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.82, allowsEditing: true, aspect: [1, 1] });
+      if (result.canceled) return;
       await uploadProfilePhoto(result.assets[0]);
       Alert.alert('Foto actualizada', 'Tu foto de perfil se guardó correctamente.');
     } catch (error) {
@@ -125,7 +125,13 @@ export default function ProfileScreen({ navigation }) {
         <Text style={s.name}>{user?.nombre || user?.name || 'Usuario'}</Text>
         <Text style={{ color: colors.muted }}>{user?.correo || user?.email}</Text>
         {!!roleLabel && <Text style={s.badge}>{roleLabel}</Text>}
-        {isAdmin && <Btn title={photoBusy ? 'Subiendo foto…' : 'Cambiar foto de perfil'} kind="ghost" onPress={chooseProfilePhoto} disabled={photoBusy} style={{ marginTop: 10 }} />}
+        <Btn
+          title={photoBusy ? 'Subiendo foto…' : user?.photo ? 'Actualizar foto de perfil' : 'Agregar foto de perfil'}
+          kind="ghost"
+          onPress={chooseProfilePhoto}
+          disabled={photoBusy}
+          style={{ marginTop: 10 }}
+        />
       </View>
 
       {!isAdmin && <Section title="Mis preferencias de viaje">

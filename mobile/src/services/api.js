@@ -63,11 +63,21 @@ export async function request(path, options = {}, token) {
     clearTimeout(timeout);
   }
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
+    const responseText = await res.text();
+    let body = {};
+    try {
+      body = responseText ? JSON.parse(responseText) : {};
+    } catch {
+      body = {};
+    }
     const details = body.details && typeof body.details === 'object' && !Array.isArray(body.details)
       ? `\n${Object.values(body.details).join('\n')}`
       : '';
     if (res.status === 401) throw new Error('Tu sesión expiró. Cierra sesión y vuelve a entrar.');
+    if (res.status === 404) {
+      const responseHint = body.error || responseText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      throw new Error(`No se encontró la ruta (${options.method || 'GET'} ${API_BASE_URL}${path}, HTTP 404). ${responseHint}`.trim());
+    }
     throw new Error((body.error || `Error ${res.status}`) + details);
   }
   return res.json();
