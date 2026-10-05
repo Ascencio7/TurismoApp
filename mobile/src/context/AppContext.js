@@ -425,6 +425,16 @@ export function AppProvider({ children }) {
     setNotifications((items) => items.map((item) => item.id === id ? { ...item, read: record.leido } : item));
   };
 
+  const refreshNotifications = useCallback(async () => {
+    const token = await AsyncStorage.getItem('token');
+    if (!token) {
+      setNotifications([]);
+      return;
+    }
+    const records = await crud('notifications', token).list();
+    setNotifications(records.map(mapNotification));
+  }, []);
+
   const prefsPayload = (p) => ({ tiposDeViaje: p.types, intereses: p.interests, categoriaPresupuesto: budgetToDb(p.budget) });
 
   const updatePrefs = async (next) => {
@@ -582,7 +592,7 @@ export function AppProvider({ children }) {
       ready, user, destinations, dataSource, refresh, prefs, favorites, itineraries, reservations, reviews, posts, tickets,
       register, login, changePassword, uploadProfilePhoto, logout, toggleFav, togglePref, setBudgetPref, addDestinationPhoto, removeDestinationPhoto, addItinerary, removeItinerary, addDay, addToDay, removeFromDay,
       reserve, cancelReservation, saveTourService, deleteTourService, addReview, removeReview, addPost, updatePost, removePost, replyPost, addTicket, ratingOf,
-      events, tourServices, notifications, savedPlaces, savePlace, removeSavedPlace, removeSavedPlaces, markNotificationRead
+      events, tourServices, notifications, savedPlaces, savePlace, removeSavedPlace, removeSavedPlaces, markNotificationRead, refreshNotifications
     }}>
       {children}
     </Ctx.Provider>

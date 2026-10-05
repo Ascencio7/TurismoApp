@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Alert, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useApp } from '../context/AppContext';
 import { colors } from '../theme';
 
@@ -12,18 +13,39 @@ const iconForType = (type) => ({
 })[type] || 'notifications-outline';
 
 export default function NotificationsScreen({ navigation }) {
-  const { notifications, markNotificationRead, refresh } = useApp();
+  const { notifications, markNotificationRead, refreshNotifications } = useApp();
   const [refreshing, setRefreshing] = useState(false);
   const [openingId, setOpeningId] = useState(null);
+  const [loadError, setLoadError] = useState('');
 
-  const onRefresh = async () => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    setLoadError('');
     try {
-      await refresh();
+      await refreshNotifications();
+    } catch (error) {
+      setLoadError(error.message);
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [refreshNotifications]);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setRefreshing(true);
+    setLoadError('');
+    refreshNotifications()
+      .catch((error) => {
+        console.warn('No se pudieron cargar las alertas:', error.message);
+        if (active) setLoadError(error.message);
+      })
+      .finally(() => {
+        if (active) setRefreshing(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshNotifications]));
 
   const openNotification = async (notification) => {
     setOpeningId(notification.id);
@@ -47,11 +69,12 @@ export default function NotificationsScreen({ navigation }) {
       data={notifications}
       keyExtractor={(item) => item.id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      ListHeaderComponent={loadError ? <Text style={s.loadError}>No se pudieron cargar las alertas: {loadError}</Text> : null}
       ListEmptyComponent={(
         <View style={s.empty}>
-          <Ionicons name="notifications-off-outline" size={42} color={colors.muted} />
-          <Text style={s.emptyTitle}>No tienes notificaciones</Text>
-          <Text style={s.muted}>Aquí aparecerán avisos de reservas, el foro y novedades.</Text>
+          <Ionicons name={loadError ? 'cloud-offline-outline' : 'notifications-off-outline'} size={42} color={colors.muted} />
+          <Text style={s.emptyTitle}>{loadError ? 'No se cargaron las alertas' : 'No tienes notificaciones'}</Text>
+          <Text style={s.muted}>{loadError ? 'Desliza hacia abajo para volver a intentarlo.' : 'Aquí aparecerán avisos de reservas, el foro y novedades.'}</Text>
         </View>
       )}
       renderItem={({ item }) => (
@@ -88,6 +111,7 @@ const s = StyleSheet.create({
   empty: { alignItems: 'center' },
   emptyTitle: { color: colors.text, fontWeight: '800', fontSize: 17, marginTop: 12 },
   muted: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 5 },
+  loadError: { color: colors.danger, fontSize: 13, marginBottom: 12 },
   card: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 13, marginBottom: 9 },
   unreadCard: { borderColor: '#9DD6D4', backgroundColor: '#F4FBFA' },
   iconWrap: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF2F4', marginRight: 11 },
