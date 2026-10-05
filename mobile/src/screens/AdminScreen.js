@@ -269,18 +269,14 @@ const toPayload = (resource, form, original) => {
   return result;
 };
 
-const describeRecord = (record, resource, accounts = []) => {
+const describeRecord = (record, resource) => {
   if (resource === 'users') return `${record.correo || ''} · ${record.rol || 'usuario'}`;
   if (resource === 'destinations') return `${record.ciudad || ''} · ${record.pais || ''}`;
   if (resource === 'bookings') return `${record.titulo || ''} · ${record.estado || ''}`;
   if (resource === 'events') return `${record.estado || ''} · ${record.fechaInicio ? new Date(record.fechaInicio).toLocaleDateString('es-SV') : ''}`;
   if (resource === 'tour_services') return `${record.activo ? 'Disponible' : 'Inactivo'} · $${record.precioPorPersona ?? 0} por persona`;
   if (resource === 'notifications') {
-    const recipient = accounts.find((account) => String(account._id) === String(record.usuarioId));
-    const recipientLabel = recipient
-      ? `${recipient.nombreCompleto || 'Usuario'} · ${recipient.correo || ''}`
-      : `ID destinatario: ${record.usuarioId || 'no asignado'}`;
-    return `${recipientLabel} · ${record.tipo || ''} · ${record.leido ? 'Leída' : 'No leída'}`;
+    return `ID destinatario: ${record.usuarioId || 'no asignado'} · ${record.tipo || ''} · ${record.leido ? 'Leída' : 'No leída'}`;
   }
   if (resource === 'saved_places') return record.coleccionPersonal || 'Favoritos';
   if (resource === 'itineraries') return record.titulo || '';
@@ -307,7 +303,7 @@ export default function AdminScreen({ navigation, initialResource = null }) {
   const isDashboard = !initialResource;
   const [resource, setResource] = useState(initialResource || 'destinations');
   const [records, setRecords] = useState([]);
-  const [accounts, setAccounts] = useState([]);
+  const [adminAccounts, setAdminAccounts] = useState([]);
   const [destinations, setDestinations] = useState([]);
   const [filter, setFilter] = useState('');
   const [filterValue, setFilterValue] = useState('');
@@ -345,7 +341,7 @@ export default function AdminScreen({ navigation, initialResource = null }) {
           request('/admin/users?limit=100', {}, token),
           crud('destinations', token).list('?limit=100'),
         ]);
-        setAccounts(userRecords);
+        setAdminAccounts(userRecords);
         setDestinations(destinationRecords);
       } catch (error) {
         Alert.alert('No se pudieron cargar las opciones', error.message);
@@ -386,19 +382,19 @@ export default function AdminScreen({ navigation, initialResource = null }) {
     const query = filter.trim().toLocaleLowerCase();
     const filterDefinition = FILTER_DEFS[resource];
     return records.filter((record) => {
-      const textMatches = !query || `${recordName(record, resource)} ${describeRecord(record, resource, accounts)} ${record._id}`.toLocaleLowerCase().includes(query);
+      const textMatches = !query || `${recordName(record, resource)} ${describeRecord(record, resource)} ${record._id}`.toLocaleLowerCase().includes(query);
       const optionMatches = !filterValue || !filterDefinition || (filterDefinition.matches
         ? filterDefinition.matches(record, filterValue)
         : String(record[filterDefinition.key]) === filterValue);
       return textMatches && optionMatches;
     });
-  }, [records, filter, filterValue, resource, accounts]);
+  }, [records, filter, filterValue, resource]);
 
   const openCreate = () => {
     const defaults = { ...DEFAULTS[resource] };
-    if (resource !== 'destinations' && resource !== 'users' && resource !== 'notifications' && accounts[0]) defaults.usuarioId = accounts[0]._id;
+    if (resource !== 'destinations' && resource !== 'users' && resource !== 'notifications' && adminAccounts[0]) defaults.usuarioId = adminAccounts[0]._id;
     if (FIELD_DEFS[resource].some((field) => field.key === 'destinoId') && destinations[0]) defaults.destinoId = destinations[0]._id;
-    if (resource === 'tour_services') defaults.guiaUsuarioId = accounts.find((account) => account.rol === 'guia')?._id || '';
+    if (resource === 'tour_services') defaults.guiaUsuarioId = adminAccounts.find((account) => account.rol === 'guia')?._id || '';
     const initialForm = formForRecord(resource, defaults);
     if (resource === 'users') initialForm.password = '';
     if (resource === 'destinations') setPickedCoordinate({ lat: defaults.ubicacion.coordinates[1], lon: defaults.ubicacion.coordinates[0] });
@@ -484,7 +480,7 @@ export default function AdminScreen({ navigation, initialResource = null }) {
       setChoiceSearch({});
       await loadRecords(false);
       if (resource === 'users' && savedRecord) {
-        setAccounts((current) => editingId
+        setAdminAccounts((current) => editingId
           ? current.map((item) => item._id === savedRecord._id ? { ...item, ...savedRecord } : item)
           : [savedRecord, ...current]);
       }
@@ -513,7 +509,7 @@ export default function AdminScreen({ navigation, initialResource = null }) {
             if (resource === 'users') await request(`/admin/users/${record._id}`, { method: 'DELETE' }, token);
             else await crud(resource, token).remove(record._id);
             setRecords((current) => current.filter((item) => item._id !== record._id));
-            if (resource === 'users') setAccounts((current) => current.filter((item) => item._id !== record._id));
+            if (resource === 'users') setAdminAccounts((current) => current.filter((item) => item._id !== record._id));
           } catch (error) {
             Alert.alert('No se pudo eliminar', error.message);
           }
@@ -567,7 +563,7 @@ export default function AdminScreen({ navigation, initialResource = null }) {
         }
         updated = { ...record, fotoPerfil: photoUrl };
         setRecords((current) => current.map((item) => item._id === record._id ? updated : item));
-        setAccounts((current) => current.map((item) => item._id === record._id ? updated : item));
+        setAdminAccounts((current) => current.map((item) => item._id === record._id ? updated : item));
       } else {
         updated = record;
         for (const asset of result.assets) {
@@ -747,12 +743,12 @@ export default function AdminScreen({ navigation, initialResource = null }) {
             const choices = field.select
               ? field.select.map((option) => ({ label: option, value: option }))
               : field.selectGuides
-                ? accounts
+                ? adminAccounts
                   .filter((account) => account.rol === 'guia' && `${account.nombreCompleto} ${account.correo}`.toLocaleLowerCase().includes((choiceSearch[field.key] || '').toLocaleLowerCase()))
                   .slice(0, 30)
                   .map((account) => ({ label: `${account.nombreCompleto} · ${account.correo}`, value: account._id }))
               : field.selectAccounts
-                ? accounts
+                ? adminAccounts
                   .filter((account) => `${account.nombreCompleto} ${account.correo}`.toLocaleLowerCase().includes((choiceSearch[field.key] || '').toLocaleLowerCase()))
                   .slice(0, 30)
                   .map((account) => ({ label: `${account.nombreCompleto} · ${account.correo}`, value: account._id }))
