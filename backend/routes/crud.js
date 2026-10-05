@@ -160,7 +160,7 @@ const photoUpload = multer({
 });
 const IMAGE_EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
-function createCrudRouter(jwtSecret, uploadsDirectory) {
+function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory = uploadsDirectory) {
   const router = express.Router();
 
   async function authenticate(req, res, next) {
@@ -245,10 +245,39 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
 
   async function persistPhoto(req, res) {
     const filename = `${crypto.randomUUID()}${IMAGE_EXTENSIONS[req.file.mimetype]}`;
-    const filePath = path.join(uploadsDirectory, filename);
-    await fs.mkdir(uploadsDirectory, { recursive: true });
-    await fs.writeFile(filePath, req.file.buffer, { flag: 'wx' });
-    return `${req.protocol}://${req.get('host')}/uploads/${filename}`;
+    const directories = [...new Set([uploadsDirectory, temporaryUploadsDirectory])];
+    let storageError;
+    for (const directory of directories) {
+      const filePath = path.join(directory, filename);
+      try {
+        await fs.mkdir(directory, { recursive: true });
+        await fs.writeFile(filePath, req.file.buffer, { flag: 'wx' });
+        if (directory !== uploadsDirectory) {
+          console.warn(`PHOTO_UPLOAD_DIR no está disponible (${storageError?.code || 'error'}); guardando temporalmente en ${directory}.`);
+        }
+        return {
+          url: `${req.protocol}://${req.get('host')}/uploads/${filename}`,
+          filePath,
+        };
+      } catch (error) {
+        const fallbackCodes = ['EACCES', 'EROFS', 'ENOSPC', 'ENOTDIR', 'ENOENT'];
+        if (directory === uploadsDirectory && directories.length > 1 && fallbackCodes.includes(error.code)) {
+          storageError = error;
+          continue;
+        }
+        throw error;
+      }
+    }
+    throw storageError || new Error('No hay un directorio disponible para guardar la foto.');
+  }
+
+  async function removePersistedPhoto(photo, description) {
+    if (!photo) return;
+    try {
+      await fs.unlink(photo.filePath);
+    } catch (error) {
+      console.error(`No se pudo limpiar ${description}:`, error);
+    }
   }
 
   function handleError(error, res) {
@@ -445,24 +474,18 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
   });
 
   router.post('/admin/users/:id/photo', authenticate, authorizeSelfOrAdmin, uploadAdminPhoto, async (req, res) => {
-    let fotoPerfil;
+    let savedPhoto;
     try {
       const users = mongoose.connection.db.collection('users');
       const userId = new mongoose.Types.ObjectId(req.params.id);
       if (!await users.findOne({ _id: userId }, { projection: { _id: 1 } })) {
         return res.status(404).json({ error: 'Usuario no encontrado.' });
       }
-      fotoPerfil = await persistPhoto(req, res);
-      await users.updateOne({ _id: userId }, { $set: { fotoPerfil } });
-      return res.json({ fotoPerfil });
+      savedPhoto = await persistPhoto(req, res);
+      await users.updateOne({ _id: userId }, { $set: { fotoPerfil: savedPhoto.url } });
+      return res.json({ fotoPerfil: savedPhoto.url });
     } catch (error) {
-      if (fotoPerfil) {
-        try {
-          await fs.unlink(path.join(uploadsDirectory, path.basename(fotoPerfil)));
-        } catch (cleanupError) {
-          console.error('No se pudo limpiar la foto de perfil incompleta:', cleanupError);
-        }
-      }
+      await removePersistedPhoto(savedPhoto, 'la foto de perfil incompleta');
       return handleProfilePhotoError(error, res);
     }
   });
@@ -471,16 +494,16 @@ function createCrudRouter(jwtSecret, uploadsDirectory) {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ error: 'El identificador no es válido.' });
     }
-    let imageUrl;
+    let savedPhoto;
     try {
       const destination = await Destination.findById(req.params.id);
       if (!destination) return res.status(404).json({ error: 'Destino no encontrado.' });
-      imageUrl = await persistPhoto(req, res);
-      destination.imagenes = [...(destination.imagenes || []), imageUrl];
+      savedPhoto = await persistPhoto(req, res);
+      destination.imagenes = [...(destination.imagenes || []), savedPhoto.url];
       await destination.save();
       return res.json({ imagenes: destination.imagenes });
     } catch (error) {
-      if (imageUrl) await fs.unlink(path.join(uploadsDirectory, path.basename(imageUrl))).catch(() => {});
+      await removePersistedPhoto(savedPhoto, 'la foto del destino incompleta');
       return handleError(error, res);
     }
   });

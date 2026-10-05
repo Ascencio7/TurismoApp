@@ -26,13 +26,13 @@ Las listas aceptan `?limit=N` (máximo 100) y `?skip=N` para paginar. Un admin p
 - `GET /api/auth/me` (con token) devuelve el usuario de la sesión, con `prefs` y `favorites`.
 - `PATCH /api/auth/me` guarda `{ nombre, preferencias: { tiposDeViaje, intereses, categoriaPresupuesto }, favoritos: [destinoId] }` (todo opcional).
 - `GET /api/admin/users?limit=50&skip=0` lista usuarios sin exponer contraseñas. `POST /api/admin/users` crea una cuenta con nombre, correo, contraseña inicial y rol (`usuario`, `guia` o `admin`); la contraseña se guarda con bcrypt. `PATCH /api/admin/users/:id` permite gestionar nombre, correo, rol, preferencias y favoritos. `DELETE /api/admin/users/:id` requiere confirmación en la app, bloquea la cuenta de la sesión actual y también impide eliminar al último administrador.
-- `POST /api/admin/users/:id/photo` recibe un archivo multipart `photo` (JPG, PNG o WEBP, máximo 5 MB); el usuario puede actualizar su propia foto y un admin puede gestionar cualquier cuenta. `POST /api/admin/destinations/:id/photos` conserva acceso solo para administradores. Las imágenes se sirven desde `/uploads` y se guardan en `backend/uploads/` (directorio ignorado por Git; conservarlo en el servidor para mantener los enlaces).
+- `POST /api/admin/users/:id/photo` recibe un archivo multipart `photo` (JPG, PNG o WEBP, máximo 5 MB); el usuario puede actualizar su propia foto y un admin puede gestionar cualquier cuenta. `POST /api/admin/destinations/:id/photos` conserva acceso solo para administradores. Las imágenes se sirven desde `/uploads`; si `PHOTO_UPLOAD_DIR` no está disponible, se usa temporalmente el directorio del sistema. En Render Free esas fotos pueden perderse al reiniciar o desplegar. Para conservarlas, montar un Persistent Disk en `/var/data` y configurar `PHOTO_UPLOAD_DIR=/var/data/uploads`.
 - Para desplegar el sitio y la API en el mismo Render Web Service:
   - Dejar **Root Directory** vacío (raíz del repositorio).
   - Usar como **Build Command**: `cd mobile && npm ci && npx expo export -p web && cd ../backend && npm ci`.
   - Usar como **Start Command**: `cd backend && npm start`.
   - Configurar `MONGO_URI`, `JWT_SECRET` y `EXPO_PUBLIC_API_URL=https://turismoapp-ev2s.onrender.com/api` en **Environment**. Expo incorpora la URL al sitio durante el build.
-  - Adjuntar un **Persistent Disk** montado en `/var/data` y configurar `PHOTO_UPLOAD_DIR=/var/data/uploads`. Así las fotos sobreviven a reinicios y despliegues.
+  - Opcional: adjuntar un **Persistent Disk** montado en `/var/data` y configurar `PHOTO_UPLOAD_DIR=/var/data/uploads` para que las fotos sobrevivan a reinicios y despliegues. Sin disco, el servidor usa almacenamiento temporal.
 
   Express publica `mobile/dist`, la API `/api` y las imágenes `/uploads` bajo el mismo dominio. En desarrollo local, `PHOTO_UPLOAD_DIR` puede apuntar a `backend/uploads`.
 - Al iniciar sesión como admin, la app muestra un panel exclusivo con una pantalla dedicada para cada área. La ubicación de destinos se selecciona tocando el mapa, y las opciones de los formularios se eligen desde listas legibles.

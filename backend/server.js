@@ -4,9 +4,11 @@ const dns = require('dns');
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 const path = require('path');
+const os = require('os');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const frontendDirectory = path.resolve(__dirname, '..', 'mobile', 'dist');
 const uploadsDirectory = path.resolve(process.env.PHOTO_UPLOAD_DIR || path.join(__dirname, 'uploads'));
+const temporaryUploadsDirectory = path.join(os.tmpdir(), 'turismoapp-uploads');
 
 const express = require('express');
 const mongoose = require('mongoose');
@@ -19,7 +21,11 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json());
 app.use(cors());
-app.use('/uploads', express.static(uploadsDirectory, { fallthrough: false, dotfiles: 'deny' }));
+const uploadStaticOptions = { fallthrough: true, dotfiles: 'deny' };
+app.use('/uploads', express.static(uploadsDirectory, uploadStaticOptions));
+if (temporaryUploadsDirectory !== uploadsDirectory) {
+  app.use('/uploads', express.static(temporaryUploadsDirectory, uploadStaticOptions));
+}
 
 // Se remueve el fallback local para asegurar conexión exclusiva con Atlas
 const MONGO_URI = process.env.MONGO_URI;
@@ -268,7 +274,7 @@ app.patch('/api/auth/me', requireUser, async (req, res) => {
   }
 });
 
-app.use('/api', createCrudRouter(JWT_SECRET, uploadsDirectory));
+app.use('/api', createCrudRouter(JWT_SECRET, uploadsDirectory, temporaryUploadsDirectory));
 
 app.use(express.static(frontendDirectory));
 app.use((req, res, next) => {
