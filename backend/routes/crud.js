@@ -149,7 +149,7 @@ const photoUpload = multer({
 });
 const IMAGE_EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
-function createCrudRouter(jwtSecret) {
+function createCrudRouter(jwtSecret, uploadsDirectory) {
   const router = express.Router();
 
   async function authenticate(req, res, next) {
@@ -216,10 +216,9 @@ function createCrudRouter(jwtSecret) {
   }
 
   async function persistPhoto(req, res) {
-    const directory = path.join(__dirname, '..', 'uploads');
     const filename = `${crypto.randomUUID()}${IMAGE_EXTENSIONS[req.file.mimetype]}`;
-    const filePath = path.join(directory, filename);
-    await fs.mkdir(directory, { recursive: true });
+    const filePath = path.join(uploadsDirectory, filename);
+    await fs.mkdir(uploadsDirectory, { recursive: true });
     await fs.writeFile(filePath, req.file.buffer, { flag: 'wx' });
     return `${req.protocol}://${req.get('host')}/uploads/${filename}`;
   }
@@ -422,7 +421,7 @@ function createCrudRouter(jwtSecret) {
       await users.updateOne({ _id: userId }, { $set: { fotoPerfil } });
       return res.json({ fotoPerfil });
     } catch (error) {
-      if (fotoPerfil) await fs.unlink(path.join(__dirname, '..', 'uploads', path.basename(fotoPerfil))).catch(() => {});
+      if (fotoPerfil) await fs.unlink(path.join(uploadsDirectory, path.basename(fotoPerfil))).catch(() => {});
       return handleError(error, res);
     }
   });
@@ -440,7 +439,7 @@ function createCrudRouter(jwtSecret) {
       await destination.save();
       return res.json({ imagenes: destination.imagenes });
     } catch (error) {
-      if (imageUrl) await fs.unlink(path.join(__dirname, '..', 'uploads', path.basename(imageUrl))).catch(() => {});
+      if (imageUrl) await fs.unlink(path.join(uploadsDirectory, path.basename(imageUrl))).catch(() => {});
       return handleError(error, res);
     }
   });

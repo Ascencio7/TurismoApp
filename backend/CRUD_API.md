@@ -23,6 +23,14 @@ Las listas aceptan `?limit=N` (máximo 100) y `?skip=N` para paginar. Un admin p
 - `PATCH /api/auth/me` guarda `{ nombre, preferencias: { tiposDeViaje, intereses, categoriaPresupuesto }, favoritos: [destinoId] }` (todo opcional).
 - `GET /api/admin/users?limit=50&skip=0` lista usuarios sin exponer contraseñas. `POST /api/admin/users` crea una cuenta con nombre, correo, contraseña inicial y rol (`usuario`, `guia` o `admin`); la contraseña se guarda con bcrypt. `PATCH /api/admin/users/:id` permite gestionar nombre, correo, rol, preferencias y favoritos. `DELETE /api/admin/users/:id` requiere confirmación en la app, bloquea la cuenta de la sesión actual y también impide eliminar al último administrador.
 - `POST /api/admin/users/:id/photo` y `POST /api/admin/destinations/:id/photos` reciben un archivo multipart `photo` (JPG, PNG o WEBP, máximo 5 MB) y solo aceptan administradores. Las imágenes se sirven desde `/uploads` y se guardan en `backend/uploads/` (directorio ignorado por Git; conservarlo en el servidor para mantener los enlaces).
+- Para desplegar el sitio y la API en el mismo Render Web Service:
+  - Dejar **Root Directory** vacío (raíz del repositorio).
+  - Usar como **Build Command**: `cd mobile && npm ci && npx expo export -p web && cd ../backend && npm ci`.
+  - Usar como **Start Command**: `cd backend && npm start`.
+  - Configurar `MONGO_URI`, `JWT_SECRET` y `EXPO_PUBLIC_API_URL=https://turismoapp-ev2s.onrender.com/api` en **Environment**. Expo incorpora la URL al sitio durante el build.
+  - Adjuntar un **Persistent Disk** montado en `/var/data` y configurar `PHOTO_UPLOAD_DIR=/var/data/uploads`. Así las fotos sobreviven a reinicios y despliegues.
+
+  Express publica `mobile/dist`, la API `/api` y las imágenes `/uploads` bajo el mismo dominio. En desarrollo local, `PHOTO_UPLOAD_DIR` puede apuntar a `backend/uploads`.
 - Al iniciar sesión como admin, la app muestra un panel exclusivo con una pantalla dedicada para cada área. La ubicación de destinos se selecciona tocando el mapa, y las opciones de los formularios se eligen desde listas legibles.
 - `POST /api/auth/register` acepta además `rol` (`usuario` o `guia`; `admin` solo se asigna en Atlas) y `preferencias`.
 - Nuevo recurso `/support_tickets` (privado): `asunto`, `mensaje` obligatorios; `estado` y `respuesta` solo los cambia un admin.

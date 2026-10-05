@@ -5,6 +5,8 @@ dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
+const frontendDirectory = path.resolve(__dirname, '..', 'mobile', 'dist');
+const uploadsDirectory = path.resolve(process.env.PHOTO_UPLOAD_DIR || path.join(__dirname, 'uploads'));
 
 const express = require('express');
 const mongoose = require('mongoose');
@@ -14,9 +16,10 @@ const cors = require('cors');
 const createCrudRouter = require('./routes/crud');
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json());
 app.use(cors());
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { fallthrough: false, dotfiles: 'deny' }));
+app.use('/uploads', express.static(uploadsDirectory, { fallthrough: false, dotfiles: 'deny' }));
 
 // Se remueve el fallback local para asegurar conexión exclusiva con Atlas
 const MONGO_URI = process.env.MONGO_URI;
@@ -265,7 +268,17 @@ app.patch('/api/auth/me', requireUser, async (req, res) => {
   }
 });
 
-app.use('/api', createCrudRouter(JWT_SECRET));
+app.use('/api', createCrudRouter(JWT_SECRET, uploadsDirectory));
+
+app.use(express.static(frontendDirectory));
+app.use((req, res, next) => {
+  if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+    return next();
+  }
+  return res.sendFile(path.join(frontendDirectory, 'index.html'), (error) => {
+    if (error) next(error);
+  });
+});
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Servidor corriendo en el puerto ${PORT}`));

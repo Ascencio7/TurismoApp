@@ -1,27 +1,23 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { DESTINATIONS } from '../data/mock';
 
-// IP de la PC donde corre el backend. Se puede cambiar sin tocar código creando mobile/.env con:
-// EXPO_PUBLIC_API_URL=http://TU-IP:5000/api
-export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.166:5000/api';
+// En Render, la API se sirve en el mismo dominio que la app web.
+// Para desarrollo local, configura EXPO_PUBLIC_API_URL en mobile/.env.
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'https://turismoapp-ev2s.onrender.com/api';
 export const USE_MOCK = false;
 
 export async function uploadImage(path, asset, token) {
   const formData = new FormData();
   const fileName = asset.fileName || asset.uri?.split(/[\\/]/).pop()?.split('?')[0] || 'photo.jpg';
-  const contentType = asset.mimeType || 'image/jpeg';
   if (Platform.OS === 'web' && asset.file) {
     formData.append('photo', asset.file, fileName);
   } else {
     if (typeof asset.uri !== 'string' || !asset.uri) {
       throw new Error('El selector no proporcionó una ruta de archivo compatible para subir la foto.');
     }
-    formData.append('photo', {
-      uri: asset.uri,
-      name: fileName,
-      type: contentType,
-    });
+    formData.append('photo', new File(asset.uri), fileName);
   }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
@@ -36,7 +32,7 @@ export async function uploadImage(path, asset, token) {
   } catch (error) {
     if (error.name === 'AbortError') throw new Error('La carga de la foto tardó demasiado. Inténtalo de nuevo.');
     const detail = error instanceof Error && error.message ? ` Detalle: ${error.message}` : '';
-    throw new Error(`No se recibió respuesta del servidor (${API_BASE_URL}). Comprueba que el teléfono y la PC estén en la misma red Wi-Fi y que Windows permita conexiones al puerto 5000.${detail}`);
+    throw new Error(`No se recibió respuesta del servidor (${API_BASE_URL}). Comprueba la URL configurada y que el servicio de Render esté disponible.${detail}`);
   } finally {
     clearTimeout(timeout);
   }
@@ -61,8 +57,8 @@ export async function request(path, options = {}, token) {
       },
     });
   } catch (error) {
-    if (error.name === 'AbortError') throw new Error('Tiempo de espera agotado. Revisa el servidor y la IP configurada.');
-    throw new Error('No se pudo conectar con el servidor. Revisa tu Wi-Fi, la IP y que el backend esté encendido.');
+    if (error.name === 'AbortError') throw new Error('Tiempo de espera agotado. Revisa el servidor y la URL configurada.');
+    throw new Error('No se pudo conectar con el servidor. Revisa la URL configurada y que el backend esté encendido.');
   } finally {
     clearTimeout(timeout);
   }
