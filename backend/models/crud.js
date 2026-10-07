@@ -177,6 +177,62 @@ const savedPlaceSchema = new Schema({
   guardadoEn: { type: Date, required: true, default: Date.now },
 }, commonOptions);
 
+const customTourRequestSchema = new Schema({
+  usuarioId: { type: objectId, required: true },
+  guiaUsuarioId: { type: objectId, default: null },
+  destinoId: { type: objectId, required: true },
+  detallesRequerimiento: { type: String, trim: true, default: '' },
+  fechaPropuesta: { type: Date, required: true },
+  cantidadPersonas: {
+    type: int32,
+    required: true,
+    validate: {
+      validator: (value) => Number.isInteger(value) && value >= 1,
+      message: 'cantidadPersonas debe ser un entero mayor o igual a 1.',
+    },
+  },
+  presupuestoOfrecido: { type: double, default: 0, min: 0 },
+  estado: {
+    type: String,
+    required: true,
+    enum: ['Pendiente', 'Aceptado', 'Rechazado', 'Completado'],
+    default: 'Pendiente',
+  },
+  creadoEn: { type: Date, default: Date.now, required: true },
+}, commonOptions);
+
+const guideAvailabilitySchema = new Schema({
+  guiaUsuarioId: { type: objectId, required: true },
+  fecha: { type: Date, required: true },
+  estado: {
+    type: String,
+    required: true,
+    enum: ['Disponible', 'Reservado', 'Bloqueado'],
+    default: 'Disponible',
+  },
+  reservaId: { type: objectId, default: null },
+  notas: { type: String, trim: true, default: '' },
+}, commonOptions);
+
+const guideProfileSchema = new Schema({
+  usuarioId: { type: objectId, required: true, unique: true },
+  licenciaTurismo: { type: String, required: true, trim: true },
+  biografia: { type: String, trim: true, default: '' },
+  idiomas: { type: [String], required: true, default: ['Español'] },
+  departamentosCobertura: { type: [String], default: [] },
+  tarifaPorHora: { type: double, default: 0, min: 0 },
+  experienciaAnos: {
+    type: int32,
+    default: 0,
+    validate: {
+      validator: (value) => Number.isInteger(value) && value >= 0,
+      message: 'experienciaAnos debe ser un entero no negativo.',
+    },
+  },
+  disponible: { type: Boolean, required: true, default: true },
+  creadoEn: { type: Date, default: Date.now },
+}, commonOptions);
+
 module.exports = {
   SupportTicket: mongoose.models.SupportTicket || mongoose.model('SupportTicket', supportTicketSchema, 'support_tickets'),
   ForumPost: mongoose.models.ForumPost || mongoose.model('ForumPost', forumPostSchema, 'forum_posts'),
@@ -188,4 +244,7 @@ module.exports = {
   TourService: mongoose.models.TourService || mongoose.model('TourService', tourServiceSchema, 'tour_services'),
   Notification: mongoose.models.Notification || mongoose.model('Notification', notificationSchema, 'notifications'),
   SavedPlace: mongoose.models.SavedPlace || mongoose.model('SavedPlace', savedPlaceSchema, 'saved_places'),
+  CustomTourRequest: mongoose.models.CustomTourRequest || mongoose.model('CustomTourRequest', customTourRequestSchema, 'custom_tour_requests'),
+  GuideAvailability: mongoose.models.GuideAvailability || mongoose.model('GuideAvailability', guideAvailabilitySchema, 'guide_availability'),
+  GuideProfile: mongoose.models.GuideProfile || mongoose.model('GuideProfile', guideProfileSchema, 'guide_profiles'),
 };

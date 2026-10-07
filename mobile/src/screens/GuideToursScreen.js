@@ -149,7 +149,7 @@ export default function GuideToursScreen() {
             <Ionicons name={form.activo ? 'checkbox' : 'square-outline'} size={22} color={colors.primary} />
             <Text style={s.activeText}>Disponible para reservar</Text>
           </TouchableOpacity>
-          <Btn title={saving ? 'Guardando…' : 'Guardar tour'} onPress={save} disabled={saving} />
+          <Btn title={saving ? 'Guardando…' : 'Guardar tour'} onPress={save} disabled={saving} style={{ backgroundColor: '#137547' }} />
           <Btn title="Cancelar" kind="ghost" onPress={() => setFormVisible(false)} disabled={saving} style={{ marginTop: 8 }} />
         </ScrollView>
       </Modal>
@@ -158,20 +158,20 @@ export default function GuideToursScreen() {
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.bg },
+  page: { flex: 1, backgroundColor: '#F4F7F5' },
   content: { padding: 16 },
   intro: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 12 },
   muted: { color: colors.muted, fontSize: 13, marginTop: 4 },
   card: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 13, marginBottom: 9 },
   cardHeader: { flexDirection: 'row', alignItems: 'center' },
   title: { color: colors.text, fontSize: 15, fontWeight: '800' },
-  status: { color: colors.primary, fontSize: 12, fontWeight: '700' },
+  status: { color: '#137547', fontSize: 12, fontWeight: '700' },
   inactive: { color: colors.muted },
   description: { color: colors.text, fontSize: 13, lineHeight: 19, marginTop: 7 },
-  price: { color: colors.primary, fontSize: 13, fontWeight: '700', marginTop: 7 },
+  price: { color: '#137547', fontSize: 13, fontWeight: '700', marginTop: 7 },
   actions: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.border, marginTop: 10, paddingTop: 8 },
   action: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4, paddingRight: 18 },
-  actionText: { color: colors.primary, fontSize: 13, fontWeight: '600', marginLeft: 5 },
+  actionText: { color: '#137547', fontSize: 13, fontWeight: '600', marginLeft: 5 },
   modalContent: { padding: 18, paddingBottom: 32 },
   modalTitle: { color: colors.text, fontSize: 21, fontWeight: '800', marginBottom: 12 },
   label: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 12, marginBottom: 6 },
@@ -179,7 +179,7 @@ const s = StyleSheet.create({
   multiline: { minHeight: 86, textAlignVertical: 'top' },
   numberRow: { flexDirection: 'row', gap: 10 },
   destinationChoice: { backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8, marginRight: 7 },
-  destinationSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  destinationSelected: { backgroundColor: '#137547', borderColor: '#137547' },
   destinationText: { color: colors.text, fontSize: 13 },
   destinationSelectedText: { color: '#fff', fontWeight: '700' },
   activeToggle: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },

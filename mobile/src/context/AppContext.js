@@ -114,6 +114,48 @@ const mapSavedPlace = (place) => ({
   savedAt: place.guardadoEn,
 });
 
+const mapTourRequest = (item) => ({
+  id: objectId(item._id),
+  userId: objectId(item.usuarioId),
+  guideUserId: objectId(item.guiaUsuarioId),
+  destId: objectId(item.destinoId),
+  destName: item.destinoNombre || '',
+  destCity: item.destinoCiudad || '',
+  destImage: item.destinoFoto || '',
+  touristName: item.turistaNombre || item.autorNombre || 'Turista',
+  touristEmail: item.turistaCorreo || '',
+  touristPhoto: item.turistaFoto || '',
+  guideName: item.guiaNombre || '',
+  requirements: item.detallesRequerimiento || '',
+  proposedDate: item.fechaPropuesta,
+  peopleCount: Number(item.cantidadPersonas) || 1,
+  offeredBudget: Number(item.presupuestoOfrecido) || 0,
+  status: item.estado || 'Pendiente',
+  createdAt: item.creadoEn,
+});
+
+const mapAvailability = (item) => ({
+  id: objectId(item._id),
+  guideUserId: objectId(item.guiaUsuarioId),
+  date: item.fecha,
+  status: item.estado || 'Disponible',
+  bookingId: objectId(item.reservaId),
+  notes: item.notas || '',
+});
+
+const mapGuideProfile = (item) => ({
+  id: objectId(item._id),
+  userId: objectId(item.usuarioId),
+  license: item.licenciaTurismo || '',
+  bio: item.biografia || '',
+  languages: item.idiomas || ['Español'],
+  departments: item.departamentosCobertura || [],
+  hourlyRate: Number(item.tarifaPorHora) || 0,
+  experienceYears: Number(item.experienciaAnos) || 0,
+  available: item.disponible !== false,
+  createdAt: item.creadoEn,
+});
+
 // La app muestra "Medio"; en Atlas se guarda "Moderado".
 const budgetToApp = (value) => (value === 'Moderado' ? 'Medio' : value || 'Económico');
 const budgetToDb = (value) => (value === 'Medio' ? 'Moderado' : value);
@@ -156,6 +198,9 @@ export function AppProvider({ children }) {
   const [tourServices, setTourServices] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [savedPlaces, setSavedPlaces] = useState([]);
+  const [customTourRequests, setCustomTourRequests] = useState([]);
+  const [guideAvailability, setGuideAvailability] = useState([]);
+  const [guideProfile, setGuideProfile] = useState(null);
   // Copia siempre actualizada de los itinerarios: evita guardar sobre una versión vieja
   // (p. ej. crear itinerario y agregar el destino en el mismo toque).
   const itinerariesRef = useRef([]);
@@ -175,6 +220,8 @@ export function AppProvider({ children }) {
       ['events', setEvents, (records) => records.map(mapEvent)],
       ['tour_services', setTourServices, (records) => records.map(mapTourService)],
       ['notifications', setNotifications, (records) => records.map(mapNotification)],
+      ['custom_tour_requests', setCustomTourRequests, (records) => records.map(mapTourRequest)],
+      ['guide_availability', setGuideAvailability, (records) => records.map(mapAvailability)],
     ];
     await Promise.all(resources.map(async ([resource, setData, map]) => {
       try {
@@ -184,6 +231,12 @@ export function AppProvider({ children }) {
         console.warn(`No se pudo cargar ${resource} desde Atlas:`, error.message);
       }
     }));
+    try {
+      const myProfile = await request('/guide_profiles/me', {}, token);
+      if (myProfile) setGuideProfile(mapGuideProfile(myProfile));
+    } catch {
+      // Silencioso si no es guía o el perfil aún no existe
+    }
     try {
       const tokenPlaces = await crud('saved_places', token).list();
       const savedIds = new Set(tokenPlaces.map((place) => String(place.destinoId)));
@@ -605,6 +658,61 @@ const deleteAllNotifications = useCallback(async () => {
     setTickets((items) => [mapTicket(record), ...items]);
   };
 
+  const addCustomTourRequest = async (requestData) => {
+    const token = await AsyncStorage.getItem('token');
+    const record = await crud('custom_tour_requests', token).create(requestData);
+    const mapped = mapTourRequest(record);
+    setCustomTourRequests((items) => [mapped, ...items]);
+    return mapped;
+  };
+
+  const updateCustomTourRequestStatus = async (id, status) => {
+    const token = await AsyncStorage.getItem('token');
+    const record = await crud('custom_tour_requests', token).update(id, { estado: status });
+    const mapped = mapTourRequest(record);
+    setCustomTourRequests((items) => items.map((item) => (item.id === id ? { ...item, ...mapped, status } : item)));
+    return mapped;
+  };
+
+  const addGuideAvailability = async (availabilityData) => {
+    const token = await AsyncStorage.getItem('token');
+    const record = await crud('guide_availability', token).create(availabilityData);
+    const mapped = mapAvailability(record);
+    setGuideAvailability((items) => [mapped, ...items]);
+    return mapped;
+  };
+
+  const deleteGuideAvailability = async (id) => {
+    const token = await AsyncStorage.getItem('token');
+    await crud('guide_availability', token).remove(id);
+    setGuideAvailability((items) => items.filter((item) => item.id !== id));
+  };
+
+  const saveGuideProfile = async (profileData) => {
+    const token = await AsyncStorage.getItem('token');
+    const record = await request('/guide_profiles/me', { method: 'PATCH', body: JSON.stringify(profileData) }, token);
+    const mapped = mapGuideProfile(record);
+    setGuideProfile(mapped);
+    return mapped;
+  };
+
+  const reloadGuideData = async () => {
+    const token = await AsyncStorage.getItem('token');
+    if (!token) return;
+    try {
+      const [reqRecords, availRecords, profRecord] = await Promise.all([
+        crud('custom_tour_requests', token).list(),
+        crud('guide_availability', token).list(),
+        request('/guide_profiles/me', {}, token).catch(() => null),
+      ]);
+      setCustomTourRequests(reqRecords.map(mapTourRequest));
+      setGuideAvailability(availRecords.map(mapAvailability));
+      if (profRecord) setGuideProfile(mapGuideProfile(profRecord));
+    } catch (e) {
+      console.warn('Error al recargar datos de guía:', e.message);
+    }
+  };
+
   const ratingOf = useCallback((destId, base) => {
     const rs = reviews.filter((r) => r.destId === destId);
     return rs.length ? rs.reduce((s, r) => s + r.stars, 0) / rs.length : base;
@@ -615,7 +723,8 @@ const deleteAllNotifications = useCallback(async () => {
       ready, user, destinations, dataSource, refresh, prefs, favorites, itineraries, reservations, reviews, posts, tickets,
       register, login, changePassword, uploadProfilePhoto, logout, toggleFav, togglePref, setBudgetPref, addDestinationPhoto, removeDestinationPhoto, addItinerary, removeItinerary, addDay, addToDay, removeFromDay,
       reserve, cancelReservation, saveTourService, deleteTourService, addReview, removeReview, addPost, updatePost, removePost, replyPost, addTicket, ratingOf,
-      events, tourServices, notifications, savedPlaces, savePlace, removeSavedPlace, removeSavedPlaces, markNotificationRead, refreshNotifications, deleteNotification, deleteAllNotifications
+      events, tourServices, notifications, savedPlaces, savePlace, removeSavedPlace, removeSavedPlaces, markNotificationRead, refreshNotifications, deleteNotification, deleteAllNotifications,
+      customTourRequests, guideAvailability, guideProfile, addCustomTourRequest, updateCustomTourRequestStatus, addGuideAvailability, deleteGuideAvailability, saveGuideProfile, reloadGuideData,
     }}>
       {children}
     </Ctx.Provider>

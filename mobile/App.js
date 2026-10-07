@@ -12,26 +12,30 @@ import { colors } from './src/theme';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-const icons = { Explorar: 'compass', Mapa: 'map', Viajes: 'briefcase', Foro: 'chatbubbles', Alertas: 'notifications', 'Mis tours': 'walk', Perfil: 'person' };
+const icons = { Explorar: 'compass', Mapa: 'map', Viajes: 'briefcase', Foro: 'chatbubbles', Alertas: 'notifications', 'Mis tours': 'walk', 'Panel Guía': 'ribbon', Perfil: 'person' };
 
-function Tabs() {
+function Tabs({ navigation }) {
   const { user, notifications } = useApp();
   const unreadCount = notifications.filter((item) => !item.read).length;
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
-         title: route.name,
-        headerStyle: { backgroundColor: colors.primary },
+        title: route.name,
+        headerStyle: { backgroundColor: user?.role === 'guia' ? '#137547' : colors.primary },
         headerTintColor: '#fff',
-        tabBarActiveTintColor: colors.primary,
-        tabBarIcon: ({ color, size }) => <Ionicons name={icons[route.name]} size={size} color={color} />,
+        tabBarActiveTintColor: user?.role === 'guia' ? '#137547' : colors.primary,
+        tabBarIcon: ({ color, size }) => <Ionicons name={icons[route.name] || 'ellipse'} size={size} color={color} />,
       })}
     >
       <Tab.Screen name="Explorar" getComponent={() => require('./src/screens/HomeScreen').default} />
       <Tab.Screen name="Mapa" getComponent={() => require('./src/screens/MapScreen').default} />
       <Tab.Screen name="Viajes" getComponent={() => require('./src/screens/TripsScreen').default} />
       {user?.role === 'guia' && (
-        <Tab.Screen name="Mis tours" getComponent={() => require('./src/screens/GuideToursScreen').default} />
+        <Tab.Screen
+          name="Panel Guía"
+          getComponent={() => require('./src/screens/GuideScreen').default}
+          options={{ headerShown: false }}
+        />
       )}
       <Tab.Screen name="Foro" getComponent={() => require('./src/screens/ForumScreen').default} />
       <Tab.Screen
@@ -77,6 +81,60 @@ function Root() {
             name="AdminProfile"
             getComponent={() => require('./src/screens/ProfileScreen').default}
             options={{ title: 'Perfil de administrador' }}
+          />
+        </>
+      ) : user.role === 'guia' ? (
+        <>
+          <Stack.Screen
+            name="GuidePanel"
+            getComponent={() => require('./src/screens/GuideScreen').default}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="GuideRequests"
+            getComponent={() => require('./src/screens/GuideRequestsScreen').default}
+            options={{
+              title: 'Solicitudes de Tours',
+              headerStyle: { backgroundColor: '#137547' },
+              headerTintColor: '#fff',
+            }}
+          />
+          <Stack.Screen
+            name="GuideAvailability"
+            getComponent={() => require('./src/screens/GuideAvailabilityScreen').default}
+            options={{
+              title: 'Agenda y Disponibilidad',
+              headerStyle: { backgroundColor: '#137547' },
+              headerTintColor: '#fff',
+            }}
+          />
+          <Stack.Screen
+            name="GuideProfile"
+            getComponent={() => require('./src/screens/GuideProfileScreen').default}
+            options={{
+              title: 'Perfil Profesional de Guía',
+              headerStyle: { backgroundColor: '#137547' },
+              headerTintColor: '#fff',
+            }}
+          />
+          <Stack.Screen
+            name="GuideTours"
+            getComponent={() => require('./src/screens/GuideToursScreen').default}
+            options={{
+              title: 'Mis Tours Ofrecidos',
+              headerStyle: { backgroundColor: '#137547' },
+              headerTintColor: '#fff',
+            }}
+          />
+          <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+          <Stack.Screen name="Destino" getComponent={() => require('./src/screens/DestinationScreen').default} />
+          <Stack.Screen name="Reseñas" getComponent={() => require('./src/screens/ReviewsScreen').default} />
+          <Stack.Screen name="Itinerario" getComponent={() => require('./src/screens/ItineraryScreen').default} />
+          <Stack.Screen name="Ruta" getComponent={() => require('./src/screens/RouteScreen').default} />
+          <Stack.Screen
+            name="Soporte"
+            getComponent={() => require('./src/screens/SupportScreen').default}
+            options={{ title: 'Atención al cliente' }}
           />
         </>
       ) : (

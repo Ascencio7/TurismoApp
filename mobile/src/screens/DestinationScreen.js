@@ -22,7 +22,7 @@ export default function DestinationScreen({ route, navigation }) {
   const {
     user, destinations, favorites, events, tourServices, savedPlaces, savePlace, removeSavedPlaces,
     ratingOf, reviews, itineraries, addToDay, addItinerary, reserve,
-    addDestinationPhoto, removeDestinationPhoto,
+    addDestinationPhoto, removeDestinationPhoto, addCustomTourRequest,
   } = useApp();
   const dest = destinations.find((d) => d.id === route.params.id);
   const [weather, setWeather] = useState(undefined);
@@ -34,6 +34,11 @@ export default function DestinationScreen({ route, navigation }) {
   const [photoUrl, setPhotoUrl] = useState('');
   const [saveModalVisible, setSaveModalVisible] = useState(false);
   const [collectionName, setCollectionName] = useState('Favoritos');
+  const [customModalVisible, setCustomModalVisible] = useState(false);
+  const [customDate, setCustomDate] = useState(() => new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10));
+  const [customPeople, setCustomPeople] = useState('2');
+  const [customBudget, setCustomBudget] = useState('40');
+  const [customDetails, setCustomDetails] = useState('');
 
   useEffect(() => {
     if (!dest) return;
@@ -102,6 +107,40 @@ export default function DestinationScreen({ route, navigation }) {
       setSaveModalVisible(false);
     } catch (error) {
       Alert.alert('No se pudo quitar', error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRequestCustomGuide = async () => {
+    if (!user) {
+      Alert.alert('Inicia sesión', 'Debes iniciar sesión para solicitar un tour personalizado con un guía.');
+      return;
+    }
+    const people = Number(customPeople);
+    if (!Number.isFinite(people) || people < 1) {
+      Alert.alert('Dato requerido', 'Ingresa una cantidad de personas válida (mínimo 1).');
+      return;
+    }
+    const budget = Number(customBudget) || 0;
+    setSaving(true);
+    try {
+      await addCustomTourRequest({
+        destinoId: dest.id,
+        fechaPropuesta: new Date(customDate || Date.now()).toISOString(),
+        cantidadPersonas: Math.round(people),
+        presupuestoOfrecido: budget,
+        detallesRequerimiento: customDetails.trim(),
+        estado: 'Pendiente',
+      });
+      setCustomModalVisible(false);
+      setCustomDetails('');
+      Alert.alert(
+        '¡Solicitud enviada!',
+        'Los guías turísticos asignados a este destino podrán revisar y aceptar tu solicitud personalizada.'
+      );
+    } catch (err) {
+      Alert.alert('No se pudo enviar la solicitud', err.message);
     } finally {
       setSaving(false);
     }
@@ -254,6 +293,20 @@ export default function DestinationScreen({ route, navigation }) {
               <Btn title="Reservar" onPress={() => book('Tour', { name: tour.title, price: tour.price })} />
             </View>
           ))}
+          <TouchableOpacity
+            style={s.customGuideBanner}
+            onPress={() => setCustomModalVisible(true)}
+            activeOpacity={0.85}
+          >
+            <View style={s.customGuideIcon}>
+              <Ionicons name="ribbon" size={24} color="#137547" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.customGuideTitle}>¿Buscas un tour o guía exclusivo?</Text>
+              <Text style={s.customGuideDesc}>Envía una solicitud personalizada y recibe atención de guías locales certificados.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#137547" />
+          </TouchableOpacity>
         </Section>
 
         {canEditPhotos && (
@@ -335,6 +388,70 @@ export default function DestinationScreen({ route, navigation }) {
           </View>
         </View>
       </Modal>
+
+      <Modal visible={customModalVisible} transparent animationType="slide" onRequestClose={() => setCustomModalVisible(false)}>
+        <View style={s.overlay}>
+          <View style={s.sheet}>
+            <Text style={s.h}>Solicitar Guía Personalizado</Text>
+            <Text style={s.muted}>
+              Envía los datos de tu viaje para que los guías turísticos de {dest.name} puedan revisar y aceptar tu solicitud.
+            </Text>
+
+            <Text style={s.modalLabel}>Fecha estimada de la visita:</Text>
+            <TextInput
+              style={s.modalField}
+              value={customDate}
+              onChangeText={setCustomDate}
+              placeholder="AAAA-MM-DD (ej. 2026-10-20)"
+            />
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.modalLabel}>Personas en tu grupo:</Text>
+                <TextInput
+                  style={s.modalField}
+                  value={customPeople}
+                  onChangeText={setCustomPeople}
+                  keyboardType="numeric"
+                  placeholder="Ej. 3"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.modalLabel}>Presupuesto sugerido ($):</Text>
+                <TextInput
+                  style={s.modalField}
+                  value={customBudget}
+                  onChangeText={setCustomBudget}
+                  keyboardType="decimal-pad"
+                  placeholder="Ej. 45"
+                />
+              </View>
+            </View>
+
+            <Text style={s.modalLabel}>¿Qué buscan o qué ruta desean hacer? (opcional):</Text>
+            <TextInput
+              style={[s.modalField, { minHeight: 70, textAlignVertical: 'top' }]}
+              value={customDetails}
+              onChangeText={setCustomDetails}
+              placeholder="Ej. Senderismo matutino, grupo con niños, avistamiento de aves..."
+              multiline
+            />
+
+            <Btn
+              title={saving ? 'Enviando…' : 'Enviar Solicitud al Guía'}
+              onPress={handleRequestCustomGuide}
+              disabled={saving}
+              style={{ backgroundColor: '#137547', marginTop: 10 }}
+            />
+            <Btn
+              title="Cancelar"
+              kind="ghost"
+              style={{ marginTop: 8 }}
+              onPress={() => setCustomModalVisible(false)}
+            />
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -370,4 +487,37 @@ const s = StyleSheet.create({
   sheet: { backgroundColor: '#fff', padding: 18, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
   h: { fontSize: 18, fontWeight: '700', marginBottom: 10 },
   opt: { padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 10, marginBottom: 8 },
+  customGuideBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E5F4EC',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  customGuideIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  customGuideTitle: { fontSize: 13, fontWeight: '800', color: '#145A32' },
+  customGuideDesc: { fontSize: 11, color: '#166534', marginTop: 2, lineHeight: 15 },
+  modalLabel: { fontSize: 12, fontWeight: '700', color: colors.text, marginTop: 10, marginBottom: 4 },
+  modalField: {
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13,
+    color: colors.text,
+  },
 });

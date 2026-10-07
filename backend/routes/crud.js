@@ -6,7 +6,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const multer = require('multer');
-const { Double } = require('mongodb');
+const { Double, Int32 } = require('mongodb');
 const {
   ForumPost,
   Booking,
@@ -18,6 +18,9 @@ const {
   TourService,
   Notification,
   SavedPlace,
+  CustomTourRequest,
+  GuideAvailability,
+  GuideProfile,
 } = require('../models/crud');
 
 const resources = [
@@ -31,17 +34,27 @@ const resources = [
   { path: 'tour_services', model: TourService, ownerField: 'guiaUsuarioId', privateRead: false, writeAccess: 'guide' },
   { path: 'notifications', model: Notification, owner: true, privateRead: true, writeAccess: 'notifications' },
   { path: 'saved_places', model: SavedPlace, owner: true, privateRead: true },
+  { path: 'custom_tour_requests', model: CustomTourRequest, ownerField: 'usuarioId', privateRead: false },
+  { path: 'guide_availability', model: GuideAvailability, ownerField: 'guiaUsuarioId', privateRead: false, writeAccess: 'guide' },
+  { path: 'guide_profiles', model: GuideProfile, ownerField: 'usuarioId', privateRead: false, writeAccess: 'guide' },
 ];
 
 const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const csv = (value) => String(value).split(',').map((item) => item.trim()).filter(Boolean);
-// Atlas valida estos campos como BSON double; Mongoose serializa enteros como int32.
-// Los envolvemos con Double para que cumplan el validador $jsonSchema.
+// Atlas valida estos campos como BSON double o int32; Mongoose serializa según esquema.
+// Los envolvemos con Double o Int32 para que cumplan el validador $jsonSchema de Atlas.
 const DOUBLE_FIELDS = {
   bookings: ['precioTotal'],
   events: ['precioEntrada'],
   tour_services: ['duracionHoras', 'precioPorPersona'],
-  destinations: ['alojamientos.$[].precio', 'actividades.$[].precio'], // por si Atlas los valida
+  destinations: ['alojamientos.$[].precio', 'actividades.$[].precio'],
+  custom_tour_requests: ['presupuestoOfrecido'],
+  guide_profiles: ['tarifaPorHora'],
+};
+
+const INT_FIELDS = {
+  custom_tour_requests: ['cantidadPersonas'],
+  guide_profiles: ['experienciaAnos'],
 };
 const userCollection = () => mongoose.connection.db.collection('users');
 
@@ -49,11 +62,32 @@ function normalizeDoubles(path, obj) {
   const fields = DOUBLE_FIELDS[path] || [];
   for (const field of fields) {
     if (field.includes('$[]')) continue; // los arrays anidados se normalizan abajo
-    if (obj[field] !== undefined) {
+    if (obj[field] !== undefined && obj[field] !== null && obj[field] !== '') {
       const n = Number(obj[field]);
       if (!Number.isFinite(n)) return `El campo ${field} debe ser un número válido.`;
       obj[field] = new Double(n);
     }
+  }
+  const intFields = INT_FIELDS[path] || [];
+  for (const field of intFields) {
+    if (obj[field] !== undefined && obj[field] !== null && obj[field] !== '') {
+      const n = Number(obj[field]);
+      if (!Number.isFinite(n) || !Number.isInteger(n)) return `El campo ${field} debe ser un número entero válido.`;
+      obj[field] = new Int32(n);
+    }
+  }
+  if (obj.fecha && typeof obj.fecha === 'string') {
+    const d = new Date(obj.fecha);
+    if (Number.isFinite(d.getTime())) obj.fecha = d;
+  }
+  if (obj.fechaPropuesta && typeof obj.fechaPropuesta === 'string') {
+    const d = new Date(obj.fechaPropuesta);
+    if (Number.isFinite(d.getTime())) obj.fechaPropuesta = d;
+  }
+  if (path === 'custom_tour_requests' && obj.estado) {
+    if (obj.estado === 'Aceptada') obj.estado = 'Aceptado';
+    if (obj.estado === 'Rechazada') obj.estado = 'Rechazado';
+    if (obj.estado === 'Completada') obj.estado = 'Completado';
   }
   // Arrays de ofertas en destinations
   if (path === 'destinations') {
@@ -112,23 +146,50 @@ function nearbyOnly(records, query) {
     .sort((a, b) => a.distanciaKm - b.distanciaKm);
 }
 
-// Agrega el nombre del autor (users.nombreCompleto) a publicaciones, respuestas y reseñas.
+// Agrega el nombre del autor y datos relacionados a publicaciones, reseñas, solicitudes y perfiles.
 async function attachAuthors(records) {
   const list = Array.isArray(records) ? records : [records];
-  const ids = new Set();
+  const userIds = new Set();
+  const destIds = new Set();
   for (const record of list) {
-    if (record.usuarioId) ids.add(String(record.usuarioId));
-    for (const reply of record.respuestas || []) if (reply.usuarioId) ids.add(String(reply.usuarioId));
+    if (record.usuarioId) userIds.add(String(record.usuarioId));
+    if (record.guiaUsuarioId) userIds.add(String(record.guiaUsuarioId));
+    if (record.destinoId) destIds.add(String(record.destinoId));
+    for (const reply of record.respuestas || []) if (reply.usuarioId) userIds.add(String(reply.usuarioId));
   }
-  if (!ids.size || !mongoose.connection.db) return records;
-  const users = await mongoose.connection.db.collection('users').find(
-    { _id: { $in: [...ids].map((id) => new mongoose.Types.ObjectId(id)) } },
-    { projection: { nombreCompleto: 1 } },
-  ).toArray();
-  const names = new Map(users.map((user) => [String(user._id), user.nombreCompleto]));
+  if (!mongoose.connection.db) return records;
+  const [users, destinations] = await Promise.all([
+    userIds.size ? mongoose.connection.db.collection('users').find(
+      { _id: { $in: [...userIds].map((id) => new mongoose.Types.ObjectId(id)) } },
+      { projection: { nombreCompleto: 1, correo: 1, fotoPerfil: 1, rol: 1 } },
+    ).toArray() : [],
+    destIds.size ? Destination.find(
+      { _id: { $in: [...destIds].map((id) => new mongoose.Types.ObjectId(id)) } },
+      { nombre: 1, ciudad: 1, imagenes: 1 },
+    ).lean() : [],
+  ]);
+  const userMap = new Map(users.map((u) => [String(u._id), u]));
+  const destMap = new Map(destinations.map((d) => [String(d._id), d]));
   for (const record of list) {
-    record.autorNombre = names.get(String(record.usuarioId)) || 'Viajero';
-    for (const reply of record.respuestas || []) reply.autorNombre = names.get(String(reply.usuarioId)) || 'Viajero';
+    const author = userMap.get(String(record.usuarioId));
+    const guide = userMap.get(String(record.guiaUsuarioId));
+    const destination = destMap.get(String(record.destinoId));
+    record.autorNombre = author?.nombreCompleto || 'Viajero';
+    record.turistaNombre = author?.nombreCompleto || 'Viajero';
+    record.turistaCorreo = author?.correo || '';
+    record.turistaFoto = author?.fotoPerfil || '';
+    if (guide) {
+      record.guiaNombre = guide.nombreCompleto;
+      record.guiaFoto = guide.fotoPerfil || '';
+    }
+    if (destination) {
+      record.destinoNombre = destination.nombre;
+      record.destinoCiudad = destination.ciudad;
+      record.destinoFoto = destination.imagenes?.[0] || '';
+    }
+    for (const reply of record.respuestas || []) {
+      reply.autorNombre = userMap.get(String(reply.usuarioId))?.nombreCompleto || 'Viajero';
+    }
   }
   return records;
 }
@@ -146,7 +207,7 @@ async function refreshDestinationRating(destinoId) {
   );
 }
 
-const withAuthors = new Set(['forum_posts', 'reviews']);
+const withAuthors = new Set(['forum_posts', 'reviews', 'custom_tour_requests', 'guide_availability', 'guide_profiles']);
 const photoUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
@@ -540,10 +601,54 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
     }
   });
 
+  router.get('/guide_profiles/me', authenticate, async (req, res) => {
+    try {
+      let profile = await GuideProfile.findOne({ usuarioId: req.currentUser._id }).lean();
+      if (!profile) {
+        profile = {
+          usuarioId: req.currentUser._id,
+          licenciaTurismo: '',
+          biografia: '',
+          idiomas: ['Español'],
+          departamentosCobertura: [],
+          tarifaPorHora: 0,
+          experienciaAnos: 0,
+          disponible: true,
+          creadoEn: new Date(),
+          noCreadoAun: true,
+        };
+      }
+      return res.json(profile);
+    } catch (error) {
+      return handleError(error, res);
+    }
+  });
+
+  router.patch('/guide_profiles/me', authenticate, async (req, res) => {
+    try {
+      const updates = { ...req.body };
+      delete updates._id;
+      delete updates.usuarioId;
+      delete updates.creadoEn;
+      delete updates.noCreadoAun;
+      const doubleError = normalizeDoubles('guide_profiles', updates);
+      if (doubleError) return res.status(400).json({ error: doubleError });
+
+      let profile = await GuideProfile.findOneAndUpdate(
+        { usuarioId: req.currentUser._id },
+        { $set: updates },
+        { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+      );
+      return res.json(profile);
+    } catch (error) {
+      return handleError(error, res);
+    }
+  });
+
   for (const resource of resources) {
     const { path, model, owner } = resource;
     const ownerField = resource.ownerField || (owner ? 'usuarioId' : null);
-    const listAuth = resource.privateRead || path === 'tour_services' ? [authenticate] : [];
+    const listAuth = resource.privateRead || ['tour_services', 'custom_tour_requests', 'guide_availability', 'guide_profiles'].includes(path) ? [authenticate] : [];
     const writeAuth = resource.writeAccess === 'admin'
       ? [authenticate, authorizeAdmin]
       : resource.writeAccess === 'guide'
@@ -560,6 +665,34 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
         if (path === 'destinations') Object.assign(filter, destinationFilter(req.query));
         if (path === 'tour_services' && req.currentUser?.rol === 'guia') filter.guiaUsuarioId = req.currentUser._id;
         else if (path === 'tour_services' && req.currentUser?.rol !== 'admin') filter.activo = true;
+        if (path === 'custom_tour_requests') {
+          if (req.currentUser?.rol === 'guia') {
+            filter.$or = [
+              { guiaUsuarioId: req.currentUser._id },
+              { guiaUsuarioId: null },
+              { guiaUsuarioId: { $exists: false } },
+            ];
+          } else if (req.currentUser?.rol !== 'admin') {
+            filter.usuarioId = req.currentUser._id;
+          }
+          if (req.query.estado) filter.estado = req.query.estado;
+        }
+        if (path === 'guide_availability') {
+          if (req.query.guiaUsuarioId && mongoose.isValidObjectId(req.query.guiaUsuarioId)) {
+            filter.guiaUsuarioId = new mongoose.Types.ObjectId(req.query.guiaUsuarioId);
+          } else if (req.currentUser?.rol === 'guia') {
+            filter.guiaUsuarioId = req.currentUser._id;
+          }
+          if (req.query.estado) filter.estado = req.query.estado;
+        }
+        if (path === 'guide_profiles') {
+          if (req.query.usuarioId && mongoose.isValidObjectId(req.query.usuarioId)) {
+            filter.usuarioId = new mongoose.Types.ObjectId(req.query.usuarioId);
+          }
+          if (req.query.disponible !== undefined) {
+            filter.disponible = req.query.disponible === 'true';
+          }
+        }
         if (path === 'reviews' && req.query.destinoId) {
           if (!mongoose.isValidObjectId(req.query.destinoId)) return res.status(400).json({ error: 'El identificador no es válido.' });
           filter.destinoId = req.query.destinoId;
@@ -585,6 +718,17 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
         if (resource.privateRead && req.currentUser.rol !== 'admin') filter[ownerField] = req.currentUser._id;
         if (path === 'tour_services' && req.currentUser.rol === 'guia') filter.guiaUsuarioId = req.currentUser._id;
         else if (path === 'tour_services' && req.currentUser.rol !== 'admin') filter.activo = true;
+        if (path === 'custom_tour_requests') {
+          if (req.currentUser.rol === 'guia') {
+            filter.$or = [
+              { guiaUsuarioId: req.currentUser._id },
+              { guiaUsuarioId: null },
+              { guiaUsuarioId: { $exists: false } },
+            ];
+          } else if (req.currentUser.rol !== 'admin') {
+            filter.usuarioId = req.currentUser._id;
+          }
+        }
         const record = await model.findOne(filter).lean();
         if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
         if (withAuthors.has(path)) await attachAuthors(record);
@@ -638,6 +782,16 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
             type: 'Reserva',
             actionLink: `/bookings/${record._id}`,
           });
+        } else if (path === 'custom_tour_requests') {
+          if (record.guiaUsuarioId) {
+            await createUserNotification({
+              userId: record.guiaUsuarioId,
+              title: 'Nueva solicitud de tour',
+              message: 'Has recibido una nueva solicitud de tour personalizado para revisar.',
+              type: 'Reserva',
+              actionLink: `/custom_tour_requests/${record._id}`,
+            });
+          }
         } else if (path === 'forum_posts') {
           await notifyAllUsers({
             title: 'Nueva publicación en el foro',
@@ -679,13 +833,25 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
         }
         try {
           const filter = { _id: req.params.id };
-          if (ownerField && req.currentUser.rol !== 'admin') filter[ownerField] = req.currentUser._id;
+          if (path === 'custom_tour_requests') {
+            if (req.currentUser.rol === 'guia') {
+              filter.$or = [
+                { guiaUsuarioId: req.currentUser._id },
+                { guiaUsuarioId: null },
+                { guiaUsuarioId: { $exists: false } },
+              ];
+            } else if (req.currentUser.rol !== 'admin') {
+              filter.usuarioId = req.currentUser._id;
+            }
+          } else if (ownerField && req.currentUser.rol !== 'admin') {
+            filter[ownerField] = req.currentUser._id;
+          }
           const record = await model.findOne(filter);
           if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
 
           const updates = { ...req.body };
           delete updates._id;
-          if (ownerField) delete updates[ownerField];
+          if (ownerField && path !== 'custom_tour_requests') delete updates[ownerField];
           delete updates.creadoEn;
           if (path === 'notifications' && req.currentUser.rol !== 'admin') {
             if (Object.keys(updates).some((key) => key !== 'leido') || typeof updates.leido !== 'boolean') {
@@ -700,6 +866,11 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
           if (doubleError) return res.status(400).json({ error: doubleError });
           const previousDestino = record.destinoId;
           const previousBookingStatus = path === 'bookings' ? record.estado : null;
+          
+          if (path === 'custom_tour_requests' && updates.estado === 'Aceptado' && !record.guiaUsuarioId && req.currentUser.rol === 'guia') {
+            updates.guiaUsuarioId = req.currentUser._id;
+          }
+          
           record.set(updates);
           await record.save();
           if (path === 'bookings' && previousBookingStatus !== record.estado && String(record.usuarioId) !== String(req.currentUser._id)) {
@@ -709,6 +880,15 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
               message: `Tu reserva "${record.titulo}" ahora está: ${record.estado}.`,
               type: 'Reserva',
               actionLink: `/bookings/${record._id}`,
+            });
+          }
+          if (path === 'custom_tour_requests' && updates.estado && String(record.usuarioId) !== String(req.currentUser._id)) {
+            await createUserNotification({
+              userId: record.usuarioId,
+              title: updates.estado === 'Aceptado' ? '¡Solicitud aceptada!' : `Solicitud de tour: ${updates.estado}`,
+              message: `Tu solicitud de tour ahora está: ${updates.estado}.`,
+              type: 'Reserva',
+              actionLink: `/custom_tour_requests/${record._id}`,
             });
           }
           if (path === 'saved_places' && String(previousDestino) !== String(record.destinoId)) {
@@ -741,7 +921,13 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
       }
       try {
         const filter = { _id: req.params.id };
-        if (ownerField && req.currentUser.rol !== 'admin') filter[ownerField] = req.currentUser._id;
+        if (path === 'custom_tour_requests') {
+          if (req.currentUser.rol !== 'admin') {
+            filter.usuarioId = req.currentUser._id;
+          }
+        } else if (ownerField && req.currentUser.rol !== 'admin') {
+          filter[ownerField] = req.currentUser._id;
+        }
         const record = await model.findOneAndDelete(filter);
         if (!record) return res.status(404).json({ error: 'Registro no encontrado.' });
         if (path === 'saved_places') {

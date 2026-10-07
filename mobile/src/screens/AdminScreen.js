@@ -20,6 +20,9 @@ const RESOURCES = [
   { id: 'support_tickets', label: 'Soporte' },
   { id: 'events', label: 'Eventos' },
   { id: 'tour_services', label: 'Tours' },
+  { id: 'custom_tour_requests', label: 'Solicitudes de Guía' },
+  { id: 'guide_availability', label: 'Agenda de Guías' },
+  { id: 'guide_profiles', label: 'Perfiles de Guías' },
   { id: 'notifications', label: 'Notificaciones' },
   { id: 'saved_places', label: 'Lugares guardados' },
 ];
@@ -34,6 +37,9 @@ const RESOURCE_ICONS = {
   support_tickets: 'help-buoy',
   events: 'calendar',
   tour_services: 'compass',
+  custom_tour_requests: 'mail-unread',
+  guide_availability: 'calendar-number',
+  guide_profiles: 'ribbon',
   notifications: 'notifications',
   saved_places: 'bookmark',
 };
@@ -88,6 +94,9 @@ const FILTER_DEFS = {
   support_tickets: { label: 'Estado', key: 'estado', options: ['Enviado', 'En revisión', 'Respondido'] },
   events: { label: 'Estado', key: 'estado', options: ['Programado', 'En Curso', 'Finalizado', 'Cancelado'] },
   tour_services: { label: 'Disponibilidad', key: 'activo', options: ['Disponible', 'Inactivo'], matches: (record, value) => String(!!record.activo) === String(value === 'Disponible') },
+  custom_tour_requests: { label: 'Estado', key: 'estado', options: ['Pendiente', 'Aceptado', 'Rechazado', 'Completado'] },
+  guide_availability: { label: 'Estado', key: 'estado', options: ['Disponible', 'Reservado', 'Bloqueado'] },
+  guide_profiles: { label: 'Disponibilidad', key: 'disponible', options: ['Disponible', 'No disponible'], matches: (record, value) => String(!!record.disponible) === String(value === 'Disponible') },
   notifications: { label: 'Tipo', key: 'tipo', options: ['Reserva', 'Foro', 'Sistema', 'Promocion'] },
 };
 
@@ -167,6 +176,32 @@ const FIELD_DEFS = {
     { key: 'incluye', label: '¿Qué incluye?', commaList: true, placeholder: 'Guía, entrada al parque, hidratación' },
     { key: 'activo', label: 'Tour disponible', boolean: true },
   ],
+  custom_tour_requests: [
+    { key: 'usuarioId', label: 'Turista solicitante', selectAccounts: true, required: true },
+    { key: 'guiaUsuarioId', label: 'Guía asignado (opcional)', selectGuides: true },
+    { key: 'destinoId', label: 'Destino solicitado', selectDestinations: true, required: true },
+    { key: 'detallesRequerimiento', label: 'Detalles del requerimiento', multiline: true },
+    { key: 'fechaPropuesta', label: 'Fecha propuesta', date: true, required: true },
+    { key: 'cantidadPersonas', label: 'Cantidad de personas', number: true, required: true },
+    { key: 'presupuestoOfrecido', label: 'Presupuesto ofrecido ($)', number: true },
+    { key: 'estado', label: 'Estado', select: ['Pendiente', 'Aceptado', 'Rechazado', 'Completado'] },
+  ],
+  guide_availability: [
+    { key: 'guiaUsuarioId', label: 'Guía', selectGuides: true, required: true },
+    { key: 'fecha', label: 'Fecha de la agenda', date: true, required: true },
+    { key: 'estado', label: 'Estado', select: ['Disponible', 'Reservado', 'Bloqueado'] },
+    { key: 'notas', label: 'Notas o motivo', multiline: true },
+  ],
+  guide_profiles: [
+    { key: 'usuarioId', label: 'Cuenta del guía', selectGuides: true, required: true },
+    { key: 'licenciaTurismo', label: 'N° Licencia / Carnet CORSATUR', required: true },
+    { key: 'biografia', label: 'Biografía y especialidades', multiline: true },
+    { key: 'idiomas', label: 'Idiomas', commaList: true, placeholder: 'Español, Inglés' },
+    { key: 'departamentosCobertura', label: 'Departamentos de cobertura', commaList: true, placeholder: 'Santa Ana, La Libertad, Sonsonate' },
+    { key: 'tarifaPorHora', label: 'Tarifa base por hora ($)', number: true },
+    { key: 'experienciaAnos', label: 'Años de experiencia', number: true },
+    { key: 'disponible', label: '¿Aceptando clientes?', boolean: true },
+  ],
   notifications: [
     { key: 'usuarioId', label: 'Enviar a la cuenta', selectAccounts: true, required: true },
     { key: 'titulo', label: 'Título', required: true },
@@ -191,6 +226,9 @@ const DEFAULTS = {
   support_tickets: { asunto: '', mensaje: '', estado: 'Enviado', respuesta: '' },
   events: { titulo: '', descripcion: '', fechaInicio: new Date().toISOString(), fechaFin: new Date().toISOString(), esGratuito: false, precioEntrada: 0, estado: 'Programado' },
   tour_services: { titulo: '', descripcion: '', duracionHoras: 1, precioPorPersona: 0, incluye: [], activo: true },
+  custom_tour_requests: { detallesRequerimiento: '', fechaPropuesta: new Date().toISOString(), cantidadPersonas: 1, presupuestoOfrecido: 0, estado: 'Pendiente' },
+  guide_availability: { fecha: new Date().toISOString(), estado: 'Disponible', notas: '' },
+  guide_profiles: { licenciaTurismo: '', biografia: '', idiomas: ['Español'], departamentosCobertura: [], tarifaPorHora: 0, experienciaAnos: 0, disponible: true },
   notifications: { usuarioId: '', titulo: '', mensaje: '', tipo: 'Sistema', enlaceAccion: '', leido: false },
   saved_places: { coleccionPersonal: 'Favoritos', guardadoEn: new Date().toISOString() },
 };
@@ -275,6 +313,9 @@ const describeRecord = (record, resource) => {
   if (resource === 'bookings') return `${record.titulo || ''} · ${record.estado || ''}`;
   if (resource === 'events') return `${record.estado || ''} · ${record.fechaInicio ? new Date(record.fechaInicio).toLocaleDateString('es-SV') : ''}`;
   if (resource === 'tour_services') return `${record.activo ? 'Disponible' : 'Inactivo'} · $${record.precioPorPersona ?? 0} por persona`;
+  if (resource === 'custom_tour_requests') return `${record.estado || 'Pendiente'} · ${record.cantidadPersonas || 1} pers. · $${record.presupuestoOfrecido || 0} USD`;
+  if (resource === 'guide_availability') return `${record.estado || 'Disponible'} · ${record.notas || 'Sin notas'}`;
+  if (resource === 'guide_profiles') return `Lic. ${record.licenciaTurismo || 'S/N'} · ${record.disponible ? 'Disponible' : 'No disp.'} · $${record.tarifaPorHora || 0}/h`;
   if (resource === 'notifications') {
     return `ID destinatario: ${record.usuarioId || 'no asignado'} · ${record.tipo || ''} · ${record.leido ? 'Leída' : 'No leída'}`;
   }
@@ -292,6 +333,9 @@ function recordName(record, resource) {
   if (resource === 'itineraries') return record.titulo || 'Itinerario';
   if (resource === 'reviews') return record.titulo || 'Reseña';
   if (resource === 'forum_posts') return record.titulo || 'Publicación';
+  if (resource === 'custom_tour_requests') return record.turistaNombre ? `Solicitud: ${record.turistaNombre}` : 'Solicitud de Tour';
+  if (resource === 'guide_availability') return record.guiaNombre ? `Agenda: ${record.guiaNombre}` : 'Agenda de Guía';
+  if (resource === 'guide_profiles') return record.nombreCompleto || record.licenciaTurismo || 'Perfil de Guía';
   if (resource === 'events' || resource === 'tour_services' || resource === 'notifications') return record.titulo || 'Registro';
   if (resource === 'saved_places') return record.destinoId || 'Lugar guardado';
   return record.asunto || 'Consulta';
