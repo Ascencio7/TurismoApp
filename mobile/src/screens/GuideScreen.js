@@ -132,8 +132,8 @@ export default function GuideScreen({ navigation }) {
               <Text style={s.badgePillText}>Panel de Guía Oficial</Text>
             </View>
           </View>
-          {/* <View style={s.headerActions}>
-            <TouchableOpacity
+          <View style={s.headerActions}>
+            {/* <TouchableOpacity
               style={s.touristModeBtn}
               onPress={() => navigation.navigate('Tabs')}
               accessibilityRole="button"
@@ -141,11 +141,11 @@ export default function GuideScreen({ navigation }) {
             >
               <Ionicons name="eye-outline" size={16} color="#fff" />
               <Text style={s.touristModeText}>Vista Viajero</Text>
-            </TouchableOpacity>
+            </TouchableOpacity> */}
             <TouchableOpacity style={s.logoutBtn} onPress={handleLogout}>
               <Ionicons name="log-out-outline" size={20} color="#fff" />
             </TouchableOpacity>
-          </View> */}
+          </View>
         </View>
 
         <View style={s.profileCardRow}>
