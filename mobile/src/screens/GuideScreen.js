@@ -132,7 +132,7 @@ export default function GuideScreen({ navigation }) {
               <Text style={s.badgePillText}>Panel de Guía Oficial</Text>
             </View>
           </View>
-          <View style={s.headerActions}>
+          {/* <View style={s.headerActions}>
             <TouchableOpacity
               style={s.touristModeBtn}
               onPress={() => navigation.navigate('Tabs')}
@@ -145,7 +145,7 @@ export default function GuideScreen({ navigation }) {
             <TouchableOpacity style={s.logoutBtn} onPress={handleLogout}>
               <Ionicons name="log-out-outline" size={20} color="#fff" />
             </TouchableOpacity>
-          </View>
+          </View> */}
         </View>
 
         <View style={s.profileCardRow}>
