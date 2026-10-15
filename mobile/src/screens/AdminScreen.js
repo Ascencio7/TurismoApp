@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Dimensions, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -9,6 +9,7 @@ import { crud, request, uploadImage } from '../services/api';
 import { useApp } from '../context/AppContext';
 import LeafletMap from '../components/LeafletMap';
 import { colors } from '../theme';
+const SCREEN_W = Dimensions.get('window').width;
 
 const RESOURCES = [
   { id: 'destinations', label: 'Destinos' },
@@ -360,7 +361,18 @@ export default function AdminScreen({ navigation, initialResource = null }) {
   const [editingId, setEditingId] = useState(null);
   const [editingRecord, setEditingRecord] = useState(null);
   const [pendingPhotos, setPendingPhotos] = useState([]);
+  const [editImages, setEditImages] = useState([]); 
   const [saving, setSaving] = useState(false);
+  const [photoOrder, setPhotoOrder] = useState([]);
+  const [selectedKey, setSelectedKey] = useState(null);
+  const [previewRecord, setPreviewRecord] = useState(null);
+  const allPhotoKeys = [...editImages, ...pendingPhotos.map((a) => a.uri)];
+  const displayKeys = [
+    ...photoOrder.filter((k) => allPhotoKeys.includes(k)),
+    ...allPhotoKeys.filter((k) => !photoOrder.includes(k)),
+  ];
+  const activeSelected = displayKeys.includes(selectedKey) ? selectedKey : null;
+  const previewImages = previewRecord?.imagenes || [null];
   const [uploadingId, setUploadingId] = useState(null);
   const [expandedChoiceField, setExpandedChoiceField] = useState(null);
   const [mapPickerVisible, setMapPickerVisible] = useState(false);
@@ -445,6 +457,7 @@ export default function AdminScreen({ navigation, initialResource = null }) {
     setEditingId(null);
     setEditingRecord(null);
     setPendingPhotos([]);
+    setEditImages([]); setPhotoOrder([]); setSelectedKey(null);
     setForm(initialForm);
     setDatePickerField(null);
     setExpandedChoiceField(null);
@@ -460,6 +473,7 @@ export default function AdminScreen({ navigation, initialResource = null }) {
       setPickedCoordinate({ lat, lon });
     }
     setEditingId(record._id);
+    setEditImages(record.imagenes || []); setPhotoOrder([]); setSelectedKey(null);
     setEditingRecord(record);
     setPendingPhotos([]);
     setForm(initialForm);
@@ -476,13 +490,14 @@ export default function AdminScreen({ navigation, initialResource = null }) {
     setDatePickerField(fieldKey);
   };
 
-  const saveRecord = async () => {
+    const saveRecord = async () => {
     let payload;
     try {
       if (resource === 'notifications' && !form.usuarioId) {
         throw new Error('Selecciona la cuenta que recibirá esta notificación.');
       }
       payload = toPayload(resource, form, editingRecord);
+      if (resource === 'destinations') payload.imagenes = editImages;
     } catch (error) {
       Alert.alert('Revisa los datos', error.message);
       return;
@@ -504,10 +519,17 @@ export default function AdminScreen({ navigation, initialResource = null }) {
         if (editingId) savedRecord = await api.update(editingId, payload);
         else savedRecord = await api.create(payload);
       }
-      if (resource === 'destinations' && pendingPhotos.length) {
+      if (resource === 'destinations') {
+        const uploadedUrls = {};
         for (const asset of pendingPhotos) {
           const uploadResult = await uploadImage(`/admin/destinations/${savedRecord._id}/photos`, asset, token);
+          uploadedUrls[asset.uri] = uploadResult.imagenes[uploadResult.imagenes.length - 1];
           savedRecord.imagenes = uploadResult.imagenes;
+        }
+        const finalOrder = displayKeys.map((k) => uploadedUrls[k] || k).filter(Boolean);
+        if (JSON.stringify(finalOrder) !== JSON.stringify(savedRecord.imagenes || editImages)) {
+          await crud('destinations', token).update(savedRecord._id, { imagenes: finalOrder });
+          savedRecord.imagenes = finalOrder;
         }
       }
       if (resource === 'users' && pendingPhotos.length) {
@@ -562,6 +584,53 @@ export default function AdminScreen({ navigation, initialResource = null }) {
     ]);
   };
 
+  const removeEditImage = (uri) => Alert.alert('Quitar foto', '¿Quitar esta foto del destino?', [
+  { text: 'Cancelar', style: 'cancel' },
+  { text: 'Quitar', style: 'destructive', onPress: () => setEditImages((list) => list.filter((u) => u !== uri)) },
+]);
+
+  const removePendingPhoto = (uri) => setPendingPhotos((list) => list.filter((a) => a.uri !== uri));
+  const removePhotoByKey = (uri) => (
+  pendingPhotos.some((a) => a.uri === uri) ? removePendingPhoto(uri) : removeEditImage(uri)
+);
+
+const moveKeyTo = (fromKey, toKey) => {
+  const list = displayKeys.filter((k) => k !== fromKey);
+  list.splice(displayKeys.indexOf(toKey), 0, fromKey);
+  setPhotoOrder(list);
+};
+
+const makeMain = (uri) => setPhotoOrder([uri, ...displayKeys.filter((k) => k !== uri)]);
+
+const onPhotoTap = (uri) => {
+  if (!activeSelected) { setSelectedKey(uri); return; }
+  if (activeSelected !== uri) moveKeyTo(activeSelected, uri);
+  setSelectedKey(null);
+};
+
+const renderPhotoItem = (uri, onRemove) => {
+  const isMain = uri === displayKeys[0];
+  return (
+    <View key={uri} style={s.photoItem}>
+      <TouchableOpacity activeOpacity={0.85} onPress={() => onPhotoTap(uri)}>
+        <Image source={{ uri }} style={[s.photoPreview, uri === activeSelected && s.photoSelected]} />
+      </TouchableOpacity>
+      {isMain && (
+        <View style={s.mainBadge}><Text style={s.mainBadgeText}>Principal</Text></View>
+      )}
+      <TouchableOpacity style={s.photoRemove} onPress={onRemove}>
+        <Ionicons name="close" size={14} color="#fff" />
+      </TouchableOpacity>
+      {!isMain && (
+        <TouchableOpacity style={s.photoStar} onPress={() => makeMain(uri)}>
+          <Ionicons name="star" size={14} color="#fff" />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+};
+
+
   const choosePhotos = async (multiple) => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
@@ -574,7 +643,7 @@ export default function AdminScreen({ navigation, initialResource = null }) {
       selectionLimit: multiple ? 8 : 1,
       quality: 0.82,
     });
-    if (!result.canceled) setPendingPhotos(multiple ? result.assets : result.assets.slice(0, 1));
+    if (!result.canceled) setPendingPhotos((current) => multiple ? [...current, ...result.assets] : result.assets.slice(0, 1));
   };
 
   const uploadPhotoForRecord = async (record, targetResource) => {
@@ -741,6 +810,12 @@ export default function AdminScreen({ navigation, initialResource = null }) {
                 </ScrollView>
               )}
               <View style={s.cardActions}>
+                {resource === 'destinations' && (
+                  <TouchableOpacity style={s.actionButton} onPress={() => setPreviewRecord(record)}>
+                    <Ionicons name="eye-outline" size={18} color={colors.primary} />
+                    <Text style={s.actionText}>Ver</Text>
+                  </TouchableOpacity>
+                )}
                 {(resource === 'users' || resource === 'destinations') && (
                   <TouchableOpacity
                     style={s.actionButton}
@@ -1060,14 +1135,16 @@ export default function AdminScreen({ navigation, initialResource = null }) {
                 disabled={saving}
                 style={{ marginTop: 8 }}
               />
+              {resource === 'destinations' && allPhotoKeys.length > 1 && (
+                <Text style={s.photoHint}>Toca una foto y luego otra para moverla a ese lugar. La primera es la principal.</Text>
+              )}
               <ScrollView horizontal style={s.previewList}>
-                {pendingPhotos.map((asset) => <Image key={asset.uri} source={{ uri: asset.uri }} style={s.photoPreview} />)}
+                {resource !== 'destinations' && pendingPhotos.map((asset) => <Image key={asset.uri} source={{ uri: asset.uri }} style={s.photoPreview} />)}
                 {resource === 'users' && editingRecord?.fotoPerfil && !pendingPhotos.length && (
                   <Image source={{ uri: editingRecord.fotoPerfil }} style={s.photoPreview} />
                 )}
-                {resource === 'destinations' && (editingRecord?.imagenes || []).map((uri) => (
-                  <Image key={uri} source={{ uri }} style={s.photoPreview} />
-                ))}
+                {resource === 'destinations' && displayKeys.map((uri) => renderPhotoItem(uri, () => removePhotoByKey(uri)))}
+              
               </ScrollView>
             </>
           )}
@@ -1109,6 +1186,44 @@ export default function AdminScreen({ navigation, initialResource = null }) {
               />
             </View>
           </View>
+        </View>
+      </Modal>
+      <Modal visible={!!previewRecord} animationType="slide" onRequestClose={() => setPreviewRecord(null)}>
+        <View style={s.previewModal}>
+          <ScrollView>
+            <View style={s.previewHero}>
+              {previewImages.length > 0 ? (
+                <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+                  {previewImages.map((uri) => (
+                    <Image key={uri} source={{ uri }} style={s.previewHeroImage} resizeMode="cover" />
+                  ))}
+                </ScrollView>
+              ) : (
+                <View style={s.previewHeroEmpty}>
+                  <Ionicons name="image-outline" size={56} color="rgba(255,255,255,0.9)" />
+                </View>
+              )}
+            </View>
+            <View style={s.previewCard}>
+              <Text style={s.previewName}>{previewRecord?.nombre || 'Sin nombre'}</Text>
+              <Text style={s.muted}>{previewRecord?.ciudad}, {previewRecord?.pais}</Text>
+              {!!previewRecord?.presupuesto && <Text style={s.previewBudget}>{previewRecord.presupuesto}</Text>}
+            </View>
+            {!!previewRecord?.descripcion && <Text style={s.previewDesc}>{previewRecord.descripcion}</Text>}
+
+            <Text style={s.previewLabel}>Así se ve en Explorar</Text>
+            <View style={s.previewExploreCard}>
+              {previewImages[0]
+                ? <Image source={{ uri: previewImages[0] }} style={s.previewExploreImage} resizeMode="cover" />
+                : <View style={[s.previewExploreImage, { backgroundColor: colors.primary }]} />}
+              <View style={{ padding: 12 }}>
+                <Text style={s.previewName}>{previewRecord?.nombre || 'Sin nombre'}</Text>
+                <Text style={s.muted}>{previewRecord?.ciudad}, {previewRecord?.pais}</Text>
+              </View>
+            </View>
+            <View style={{ height: 24 }} />
+          </ScrollView>
+          <Btn title="Cerrar" onPress={() => setPreviewRecord(null)} style={{ margin: 16 }} />
         </View>
       </Modal>
     </View>
@@ -1205,12 +1320,29 @@ const s = StyleSheet.create({
   mapPickerButton: { flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.primary, marginTop: 10, justifyContent: 'center' },
   mapPickerButtonText: { color: colors.primary, fontWeight: '700', marginLeft: 7 },
   photoHint: { color: colors.muted, fontSize: 12, marginTop: 8 },
-  previewList: { marginTop: 8, flexGrow: 0 },
+  previewList: { marginTop: 8, flexGrow: 0, marginBottom: 24 },
+  photoItem: { position: 'relative' },
+  photoRemove: { position: 'absolute', top: 4, right: 12, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center' },
+  photoStar: { position: 'absolute', top: 4, left: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center' },
+  mainBadge: { position: 'absolute', bottom: 6, left: 4, backgroundColor: colors.primary, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
+  mainBadgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   photoPreview: { width: 100, height: 90, borderRadius: 12, marginRight: 8, backgroundColor: colors.border },
+  photoSelected: { borderWidth: 3, borderColor: colors.accent },
   modalActions: { flexDirection: 'row', marginTop: 12 },
   modalButton: { flex: 1, marginHorizontal: 4 },
   mapModal: { flex: 1, backgroundColor: colors.bg, paddingTop: 48 },
   mapModalHeader: { paddingHorizontal: 18, paddingBottom: 12 },
   mapView: { flex: 1 },
   mapModalFooter: { backgroundColor: '#fff', paddingHorizontal: 14, paddingTop: 8, paddingBottom: 18, borderTopWidth: 1, borderColor: colors.border },
+  previewModal: { flex: 1, backgroundColor: colors.bg },
+  previewHero: { height: 240, backgroundColor: colors.primary },
+  previewHeroImage: { width: SCREEN_W, height: 240 },
+  previewHeroEmpty: { height: 240, alignItems: 'center', justifyContent: 'center' },
+  previewCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, margin: 16, marginTop: -24 },
+  previewName: { fontSize: 20, fontWeight: '800', color: colors.text },
+  previewBudget: { alignSelf: 'flex-start', marginTop: 8, backgroundColor: '#E6F4F5', color: colors.primary, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },
+  previewDesc: { color: colors.text, fontSize: 15, lineHeight: 22, paddingHorizontal: 16 },
+  previewLabel: { color: colors.muted, fontSize: 13, fontWeight: '600', marginHorizontal: 16, marginTop: 20, marginBottom: 8 },
+  previewExploreCard: { backgroundColor: '#FFFFFF', borderRadius: 20, marginHorizontal: 16, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
+  previewExploreImage: { width: '100%', height: 150 },
 });

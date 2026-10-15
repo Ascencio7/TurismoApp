@@ -9,6 +9,7 @@ import {
   ScrollView,
   ActivityIndicator,
   TouchableOpacity,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons'; // Si usas CLI puro: import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -88,8 +89,12 @@ export default function AuthScreen() {
     setShowPassword(false);
   };
 
-  return (
+return (
     <SafeAreaView style={s.safeArea}>
+      {/* Círculos decorativos grandes en las esquinas */}
+      <View style={s.topRightCircle} pointerEvents="none" />
+      <View style={s.bottomLeftCircle} pointerEvents="none" />
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -100,18 +105,22 @@ export default function AuthScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Header */}
-          <View style={s.header}>
-            <View style={s.iconBadge}>
-              <Ionicons name="compass-outline" size={40} color="#FFFFFF" />
-            </View>
-            <Text style={s.brand}>Turismo App</Text>
-            <Text style={s.tag}>Planifica, descubre y viaja</Text>
-          </View>
+            {mode === 'login' && (
+              <View style={s.header}>
+                <View style={s.iconBadge}>
+                  <Image
+                    source={require('../../assets/images/logo3.png')}
+                    style={s.headerImage}
+                    resizeMode="contain"
+                  />
+                </View>
+              </View>
+          )}
 
           {/* Form Card */}
           <View style={s.card}>
             <Text style={s.title}>
-              {mode === 'login' ? 'Iniciar Sesión' : 'Crear Cuenta'}
+              {mode === 'login' ? '¡Hola de nuevo!' : 'Crear Cuenta'}
             </Text>
 
             {/* Input Nombre */}
@@ -122,8 +131,8 @@ export default function AuthScreen() {
                   <Ionicons name="person-outline" size={20} color="#8E8E93" style={s.inputIcon} />
                   <TextInput
                     style={s.input}
-                    placeholder="Ej. Juan Pérez"
-                    placeholderTextColor="#A0AEC0"
+                    placeholder="Ej. Ruth Vaquerano"
+                    placeholderTextColor="#797d83"
                     value={nombreCompleto}
                     onChangeText={setNombreCompleto}
                     editable={!loading}
@@ -134,51 +143,51 @@ export default function AuthScreen() {
             )}
 
             {/* Input Correo */}
-            <View style={s.fieldGroup}>
-              <Text style={s.label}>Correo electrónico</Text>
-              <View style={s.inputWrapper}>
-                <Ionicons name="mail-outline" size={20} color="#8E8E93" style={s.inputIcon} />
-                <TextInput
-                  style={s.input}
-                  placeholder="correo@ejemplo.com"
-                  placeholderTextColor="#A0AEC0"
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  value={correo}
-                  onChangeText={setCorreo}
-                  editable={!loading}
-                />
-              </View>
+          <View style={s.fieldGroup}>
+            {mode === 'register' && <Text style={s.label}>Correo electrónico</Text>}
+            <View style={s.inputWrapper}>
+              <Ionicons name="mail-outline" size={22} color="#8E8E93" style={s.inputIcon} />
+              <TextInput
+                style={s.input}
+                placeholder={mode === 'login' ? 'Correo electrónico' : 'correo@ejemplo.com'}
+                placeholderTextColor="#797d83"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                value={correo}
+                onChangeText={setCorreo}
+                editable={!loading}
+              />
             </View>
+          </View>
 
-            {/* Input Contraseña */}
-            <View style={s.fieldGroup}>
-              <Text style={s.label}>Contraseña</Text>
-              <View style={s.inputWrapper}>
-                <Ionicons name="lock-closed-outline" size={20} color="#8E8E93" style={s.inputIcon} />
-                <TextInput
-                  style={[s.input, { flex: 1 }]}
-                  placeholder="Mínimo 6 caracteres"
-                  placeholderTextColor="#A0AEC0"
-                  secureTextEntry={!showPassword}
-                  value={password}
-                  onChangeText={setPassword}
-                  editable={!loading}
-                  autoCapitalize="none"
+          {/* Input Contraseña */}
+          <View style={s.fieldGroup}>
+            {mode === 'register' && <Text style={s.label}>Contraseña</Text>}
+            <View style={s.inputWrapper}>
+              <Ionicons name="lock-closed-outline" size={22} color="#8E8E93" style={s.inputIcon} />
+              <TextInput
+                style={[s.input, { flex: 1 }]}
+                placeholder={mode === 'login' ? 'Contraseña' : 'Mínimo 6 caracteres'}
+                placeholderTextColor="#797d83"
+                secureTextEntry={!showPassword}
+                value={password}
+                onChangeText={setPassword}
+                editable={!loading}
+                autoCapitalize="none"
+              />
+              <TouchableOpacity
+                onPress={() => setShowPassword(!showPassword)}
+                style={s.eyeBtn}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-outline' : 'eye-off-outline'}
+                  size={22}
+                  color="#64748B"
                 />
-                <TouchableOpacity
-                  onPress={() => setShowPassword(!showPassword)}
-                  style={s.eyeBtn}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <Ionicons
-                    name={showPassword ? 'eye-outline' : 'eye-off-outline'}
-                    size={22}
-                    color="#64748B"
-                  />
-                </TouchableOpacity>
-              </View>
+              </TouchableOpacity>
             </View>
+          </View>
 
             {/* Campos adicionales de Registro */}
             {mode === 'register' && (
@@ -256,27 +265,53 @@ export default function AuthScreen() {
 const s = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#005F73'
+    backgroundColor: '#005F73',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  // Círculo decorativo minimalista superior derecho
+  topRightCircle: {
+    position: 'absolute',
+    top: -50,
+    right: -50,
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)', 
+  },
+  // Círculo decorativo minimalista inferior izquierdo
+  bottomLeftCircle: {
+    position: 'absolute',
+    bottom: -60,
+    left: -60,
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)', 
   },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 24
+    paddingVertical: 24,
+    zIndex: 2,
   },
   header: {
     alignItems: 'center',
     marginBottom: 20
   },
   iconBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8
-  },
+      width: 100,
+      height: 100,
+      justifyContent: 'center',
+      alignItems: 'center',
+      marginBottom: 4,
+    },
+    headerImage: {
+      width: 220,   
+      height: 220,
+      resizeMode: 'contain',
+    },
   brand: {
     fontSize: 26,
     fontWeight: '700',
@@ -284,7 +319,7 @@ const s = StyleSheet.create({
     letterSpacing: 0.3
   },
   tag: {
-    fontSize: 13,
+    fontSize: 15,
     color: '#E0F2FE',
     marginTop: 2
   },
@@ -309,28 +344,31 @@ const s = StyleSheet.create({
     marginBottom: 14
   },
   label: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
     color: '#334155',
     marginBottom: 6
   },
-  inputWrapper: {
+inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#eeeeee', // Gris claro suave de fondo
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingHorizontal: 12
+    borderColor: '#eeeeee',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    height: 56,
   },
   inputIcon: {
-    marginRight: 8
+    marginRight: 12,
+    color: '#005F73',
   },
   input: {
     flex: 1,
-    paddingVertical: 12,
     fontSize: 15,
-    color: '#0F172A'
+    color: '#817e7e', // Letra del mismo color que el fondo principal (#005F73)
+    height: '100%',
+    fontWeight: '500',
   },
   eyeBtn: {
     paddingLeft: 8
@@ -357,7 +395,7 @@ const s = StyleSheet.create({
     borderColor: '#005F73'
   },
   chipText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '500',
     color: '#475569'
   },

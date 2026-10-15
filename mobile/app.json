@@ -1,11 +1,20 @@
 {
   "expo": {
-    "name": "Turismo App",
-    "slug": "turismo-app",
+    "name": "Explora",
+    "slug": "explora-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "backgroundColor": "#005F73",
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/logo3.png",
+          "backgroundColor": "#005F73",
+          "imageWidth": 200
+        }
+      ],
       [
         "expo-location",
         {

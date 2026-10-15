@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import './src/utils/webAlert';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Image,View } from 'react-native';
 import { AppProvider, useApp } from './src/context/AppContext';
 import { colors } from './src/theme';
 
@@ -50,13 +50,23 @@ function Tabs({ navigation }) {
 
 function Root() {
   const { ready, user } = useApp();
-  if (!ready) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
+    const [minTime, setMinTime] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setMinTime(true), 2000);
+    return () => clearTimeout(t);
+  }, []);
+  if (!ready || !minTime) {
+  return (
+    <View style={{ flex: 1, backgroundColor: '#005F73', justifyContent: 'center', alignItems: 'center' }}>
+      <Image
+        source={require('./assets/images/logo3.png')}
+        style={{ width: 200, height: 200 }}
+        resizeMode="contain"
+      />
+      <ActivityIndicator size="small" color="#005f73" style={{ marginTop: 16 }} />
+    </View>
+  );
+}
   return (
     <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: colors.primary }, headerTintColor: '#fff' }}>
       {!user ? (
