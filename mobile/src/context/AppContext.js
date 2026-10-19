@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert } from 'react-native';
-import { API_BASE_URL, addForumReply, crud, getDestinations, getMe, isObjectId, request, uploadImage } from '../services/api';
+import { API_BASE_URL, addForumReply, crud, getDestinations, getMe, isObjectId, request, uploadImage, resolveImageUrl } from '../services/api';
 
 const API_URL = `${API_BASE_URL}/auth`;
 
@@ -258,11 +258,11 @@ export function AppProvider({ children }) {
     }
   };
 
-  // Guarda el usuario en memoria y en el teléfono, y aplica sus preferencias y favoritos de Atlas.
   const applyUser = async (userData) => {
+    const rawPhoto = userData.photo || userData.fotoPerfil || '';
     const normalizedUser = {
       ...userData,
-      photo: userData.photo || userData.fotoPerfil || '',
+      photo: resolveImageUrl(rawPhoto) || rawPhoto,
     };
     setUser(normalizedUser);
     setPrefs({
@@ -406,7 +406,8 @@ export function AppProvider({ children }) {
     if (!asset || !user?.id) throw new Error('No se encontró la cuenta para guardar la foto.');
     const token = await AsyncStorage.getItem('token');
     const result = await uploadImage(`/admin/users/${user.id}/photo`, asset, token);
-    const updatedUser = { ...user, photo: result.fotoPerfil };
+    const resolvedPhoto = resolveImageUrl(result.fotoPerfil) || result.fotoPerfil;
+    const updatedUser = { ...user, photo: resolvedPhoto };
     setUser(updatedUser);
     await AsyncStorage.setItem('user_data', JSON.stringify(updatedUser));
     return updatedUser;

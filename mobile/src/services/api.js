@@ -94,8 +94,37 @@ const BUDGET_LABEL = { 'Económico': 'Económico', Moderado: 'Medio', Lujo: 'Luj
 const PALETTE = ['#2A9D8F', '#E76F51', '#457B9D', '#8D6E63', '#6D597A', '#F4A261'];
 const offers = (items) => (items || []).map((item) => ({ name: item.nombre, price: Number(item.precio) || 0 }));
 
+export function resolveImageUrl(uri) {
+  if (!uri || typeof uri !== 'string') return null;
+  const trimmed = uri.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith('data:') || trimmed.startsWith('file:') || trimmed.startsWith('blob:')) {
+    return trimmed;
+  }
+
+  const serverOrigin = API_BASE_URL.replace(/\/api\/?$/, '');
+
+  if (trimmed.startsWith('/')) {
+    return `${serverOrigin}${trimmed}`;
+  }
+
+  const isPrivateIp = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?(\/.*)?$/i.test(trimmed);
+  if (isPrivateIp) {
+    const isCurrentApiRemote = !/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)/i.test(API_BASE_URL);
+    if (isCurrentApiRemote) {
+      const pathPart = trimmed.replace(/^https?:\/\/[^/]+/, '');
+      return `${serverOrigin}${pathPart}`;
+    }
+  }
+
+  return trimmed;
+}
+
 export function mapDestination(destination, index = 0) {
   const [lon, lat] = destination.ubicacion?.coordinates || [];
+  const rawImages = destination.imagenes || [];
+  const resolvedImages = rawImages.map(resolveImageUrl).filter(Boolean);
   return {
     id: String(destination._id),
     name: destination.nombre,
@@ -109,8 +138,8 @@ export function mapDestination(destination, index = 0) {
     lon,
     emoji: '📍',
     color: PALETTE[index % PALETTE.length],
-    image: destination.imagenes?.[0] || null,
-    images: destination.imagenes || [],
+    image: resolvedImages[0] || null,
+    images: resolvedImages,
     rating: destination.promedioCalificacion || 0,
     reviewsCount: destination.cantidadCalificaciones || 0,
     desc: destination.descripcion || '',

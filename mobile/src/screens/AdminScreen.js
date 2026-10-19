@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { Btn, Chip, Section } from '../components/UI';
-import { crud, request, uploadImage } from '../services/api';
+import { crud, request, uploadImage, resolveImageUrl } from '../services/api';
 import { useApp } from '../context/AppContext';
 import LeafletMap from '../components/LeafletMap';
 import { colors } from '../theme';
@@ -613,7 +613,7 @@ const renderPhotoItem = (uri, onRemove) => {
   return (
     <View key={uri} style={s.photoItem}>
       <TouchableOpacity activeOpacity={0.85} onPress={() => onPhotoTap(uri)}>
-        <Image source={{ uri }} style={[s.photoPreview, uri === activeSelected && s.photoSelected]} />
+        <Image source={{ uri: resolveImageUrl(uri) || uri }} style={[s.photoPreview, uri === activeSelected && s.photoSelected]} />
       </TouchableOpacity>
       {isMain && (
         <View style={s.mainBadge}><Text style={s.mainBadgeText}>Principal</Text></View>
@@ -708,7 +708,7 @@ const renderPhotoItem = (uri, onRemove) => {
           </View>
           <TouchableOpacity style={s.profileButton} onPress={() => navigation.navigate('AdminProfile')}>
             {user?.photo
-              ? <Image source={{ uri: user.photo }} style={s.headerAvatar} />
+              ? <Image source={{ uri: resolveImageUrl(user.photo) || user.photo }} style={s.headerAvatar} />
               : <Ionicons name="person-circle-outline" size={30} color="#fff" />}
           </TouchableOpacity>
           <TouchableOpacity style={s.headerButton} onPress={handleLogout}>
@@ -797,7 +797,7 @@ const renderPhotoItem = (uri, onRemove) => {
             <View key={record._id} style={s.card}>
               <View style={s.recordHead}>
                 {resource === 'users' && record.fotoPerfil
-                  ? <Image source={{ uri: record.fotoPerfil }} style={s.avatar} />
+                  ? <Image source={{ uri: resolveImageUrl(record.fotoPerfil) || record.fotoPerfil }} style={s.avatar} />
                   : <View style={s.recordIcon}><Ionicons name={RESOURCE_ICONS[resource]} size={20} color={colors.primary} /></View>}
                 <View style={{ flex: 1 }}>
                   <Text style={s.cardTitle}>{recordName(record, resource)}</Text>
@@ -806,7 +806,7 @@ const renderPhotoItem = (uri, onRemove) => {
               </View>
               {resource === 'destinations' && (record.imagenes || []).length > 0 && (
                 <ScrollView horizontal style={s.recordPhotos}>
-                  {record.imagenes.map((uri) => <Image key={uri} source={{ uri }} style={s.thumbnail} />)}
+                  {record.imagenes.map((uri) => <Image key={uri} source={{ uri: resolveImageUrl(uri) || uri }} style={s.thumbnail} />)}
                 </ScrollView>
               )}
               <View style={s.cardActions}>
@@ -1141,7 +1141,7 @@ const renderPhotoItem = (uri, onRemove) => {
               <ScrollView horizontal style={s.previewList}>
                 {resource !== 'destinations' && pendingPhotos.map((asset) => <Image key={asset.uri} source={{ uri: asset.uri }} style={s.photoPreview} />)}
                 {resource === 'users' && editingRecord?.fotoPerfil && !pendingPhotos.length && (
-                  <Image source={{ uri: editingRecord.fotoPerfil }} style={s.photoPreview} />
+                  <Image source={{ uri: resolveImageUrl(editingRecord.fotoPerfil) || editingRecord.fotoPerfil }} style={s.photoPreview} />
                 )}
                 {resource === 'destinations' && displayKeys.map((uri) => renderPhotoItem(uri, () => removePhotoByKey(uri)))}
               
@@ -1195,7 +1195,7 @@ const renderPhotoItem = (uri, onRemove) => {
               {previewImages.length > 0 ? (
                 <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
                   {previewImages.map((uri) => (
-                    <Image key={uri} source={{ uri }} style={s.previewHeroImage} resizeMode="cover" />
+                    <Image key={uri} source={{ uri: resolveImageUrl(uri) || uri }} style={s.previewHeroImage} resizeMode="cover" />
                   ))}
                 </ScrollView>
               ) : (
@@ -1214,7 +1214,7 @@ const renderPhotoItem = (uri, onRemove) => {
             <Text style={s.previewLabel}>Así se ve en Explorar</Text>
             <View style={s.previewExploreCard}>
               {previewImages[0]
-                ? <Image source={{ uri: previewImages[0] }} style={s.previewExploreImage} resizeMode="cover" />
+                ? <Image source={{ uri: resolveImageUrl(previewImages[0]) || previewImages[0] }} style={s.previewExploreImage} resizeMode="cover" />
                 : <View style={[s.previewExploreImage, { backgroundColor: colors.primary }]} />}
               <View style={{ padding: 12 }}>
                 <Text style={s.previewName}>{previewRecord?.nombre || 'Sin nombre'}</Text>

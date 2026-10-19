@@ -348,8 +348,10 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
         if (directory !== uploadsDirectory) {
           console.warn(`PHOTO_UPLOAD_DIR no está disponible (${storageError?.code || 'error'}); guardando temporalmente en ${directory}.`);
         }
+        const publicBase = (process.env.PUBLIC_URL || '').replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
         return {
-          url: `${req.protocol}://${req.get('host')}/uploads/${filename}`,
+          url: `${publicBase}/uploads/${filename}`,
+          relativeUrl: `/uploads/${filename}`,
           filePath,
         };
       } catch (error) {
