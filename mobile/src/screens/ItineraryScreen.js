@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Modal, TouchableOpacity, Alert } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { Btn } from '../components/UI';
+import { Btn, ReportCard } from '../components/UI';
 import { colors } from '../theme';
+import { exportItineraryReport } from '../services/reportService';
 
 export default function ItineraryScreen({ route, navigation }) {
-  const { itineraries, destinations, addDay, addToDay, removeFromDay } = useApp();
+  const { itineraries, destinations, addDay, addToDay, removeFromDay, user } = useApp();
   const it = itineraries.find((i) => i.id === route.params.id);
   const [pick, setPick] = useState(null); // índice del día donde se agrega
   const [saving, setSaving] = useState(false);
@@ -23,6 +24,18 @@ export default function ItineraryScreen({ route, navigation }) {
       Alert.alert('No se guardó el itinerario', error.message);
     } finally {
       setSaving(false);
+    }
+  };
+  const downloadReport = async (format) => {
+    try {
+      await exportItineraryReport({
+        itinerary: it,
+        destinations,
+        format,
+        userName: user?.name || user?.nombreCompleto || 'Viajero',
+      });
+    } catch (error) {
+      Alert.alert('No se generó el reporte', error.message || 'No se pudo descargar el reporte del itinerario.');
     }
   };
 
@@ -54,6 +67,13 @@ export default function ItineraryScreen({ route, navigation }) {
         </View>
       ))}
       <Btn title={saving ? 'Guardando…' : '+ Agregar día'} disabled={saving} onPress={() => saveChange(() => addDay(it.id))} />
+      <ReportCard
+        title="Reporte del itinerario"
+        description="Guarda o comparte el plan de viaje en el formato que prefieras."
+        icon="map-outline"
+        onPdf={() => downloadReport('pdf')}
+        onCsv={() => downloadReport('csv')}
+      />
 
       <Modal visible={pick !== null} transparent animationType="slide" onRequestClose={() => setPick(null)}>
         <View style={s.overlay}>

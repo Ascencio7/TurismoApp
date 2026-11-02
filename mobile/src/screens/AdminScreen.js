@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Dimensions, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Dimensions, Image, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -9,6 +9,7 @@ import { crud, request, uploadImage, resolveImageUrl } from '../services/api';
 import { useApp } from '../context/AppContext';
 import LeafletMap from '../components/LeafletMap';
 import { colors } from '../theme';
+import { exportResourceData, RESOURCE_TITLES } from '../services/reportService';
 const SCREEN_W = Dimensions.get('window').width;
 
 const RESOURCES = [
@@ -380,6 +381,39 @@ export default function AdminScreen({ navigation, initialResource = null }) {
   const [showPassword, setShowPassword] = useState(false);
   const [datePickerField, setDatePickerField] = useState(null);
   const [datePickerMonth, setDatePickerMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [reportModalVisible, setReportModalVisible] = useState(false);
+  const [downloadingReport, setDownloadingReport] = useState(false);
+  const [reportScope, setReportScope] = useState('all');
+  const [selectedReportResource, setSelectedReportResource] = useState(initialResource || 'destinations');
+
+  const handleDownloadReport = async (format) => {
+    setDownloadingReport(true);
+    try {
+      const targetResource = isDashboard ? selectedReportResource : resource;
+      let dataToExport = records;
+      if (!isDashboard && reportScope === 'filtered') {
+        dataToExport = visibleRecords;
+      } else if (isDashboard || dataToExport.length === 0) {
+        const token = await AsyncStorage.getItem('token');
+        const path = targetResource === 'users' ? '/admin/users?limit=100' : ('/' + targetResource + '?limit=100');
+        dataToExport = await request(path, {}, token);
+      }
+      await exportResourceData({
+        resource: targetResource,
+        records: dataToExport,
+        adminAccounts,
+        destinations,
+        format,
+        userName: user?.name || user?.nombreCompleto || 'Administrador',
+        filterLabel: !isDashboard && filterValue ? filterValue : '',
+      });
+      setReportModalVisible(false);
+    } catch (error) {
+      Alert.alert('Error al generar reporte', error.message || 'No se pudo descargar el reporte.');
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
 
   useEffect(() => {
     if (initialResource) {
@@ -726,6 +760,25 @@ const renderPhotoItem = (uri, onRemove) => {
                 <Text style={s.muted}>Elige un área para ver y administrar sus registros.</Text>
               </View>
             </View>
+            <View style={s.reportBannerCard}>
+              <View style={s.reportBannerIcon}><Ionicons name="document-text" size={24} color={colors.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.reportBannerTitle}>Centro de Reportes</Text>
+                <Text style={s.muted}>Descarga información en PDF o Excel/CSV para auditoría y control.</Text>
+              </View>
+              <TouchableOpacity
+                style={s.reportBannerButton}
+                onPress={() => {
+                  setSelectedReportResource(resource || 'destinations');
+                  setReportModalVisible(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Abrir reportes"
+              >
+                <Ionicons name="cloud-download-outline" size={16} color="#fff" />
+                <Text style={s.reportBannerButtonText}>Reportes</Text>
+              </TouchableOpacity>
+            </View>
             <Section title="¿Qué deseas administrar?">
               <View style={s.resourcesGrid}>
                 {RESOURCES.map((item) => (
@@ -757,9 +810,23 @@ const renderPhotoItem = (uri, onRemove) => {
         {!isDashboard && <Section title="Registros">
           <View style={s.actions}>
             <Text style={s.count}>{loading ? 'Cargando…' : `${visibleRecords.length}${visibleRecords.length !== records.length ? ` de ${records.length}` : ''} registros cargados`}</Text>
-            <TouchableOpacity onPress={() => loadRecords(false)} accessibilityRole="button" accessibilityLabel="Actualizar lista">
-              <Ionicons name="refresh" size={21} color={colors.primary} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setSelectedReportResource(resource);
+                  setReportModalVisible(true);
+                }}
+                style={s.reportButton}
+                accessibilityRole="button"
+                accessibilityLabel="Descargar reporte"
+              >
+                <Ionicons name="download-outline" size={15} color={colors.primary} />
+                <Text style={s.reportButtonText}>Descargar Reporte</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => loadRecords(false)} accessibilityRole="button" accessibilityLabel="Actualizar lista">
+                <Ionicons name="refresh" size={21} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
           </View>
           <TextInput
             style={s.search}
@@ -1226,6 +1293,128 @@ const renderPhotoItem = (uri, onRemove) => {
           <Btn title="Cerrar" onPress={() => setPreviewRecord(null)} style={{ margin: 16 }} />
         </View>
       </Modal>
+
+      <Modal visible={reportModalVisible} animationType="slide" transparent onRequestClose={() => !downloadingReport && setReportModalVisible(false)}>
+        <View style={s.reportModalBackdrop}>
+          <View style={s.reportModalCard}>
+            <View style={s.reportModalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 10 }}>
+                <View style={s.reportIconBox}>
+                  <Ionicons name="document-text" size={22} color={colors.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.reportModalHeading}>Descargar Reporte</Text>
+                  <Text style={s.reportModalSubheading}>
+                    {isDashboard
+                      ? `Recurso: ${RESOURCE_TITLES[selectedReportResource] || selectedReportResource}`
+                      : `${RESOURCES.find((r) => r.id === resource)?.label || resource}`}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setReportModalVisible(false)}
+                disabled={downloadingReport}
+                style={{ padding: 6 }}
+              >
+                <Ionicons name="close" size={22} color={colors.muted} />
+              </TouchableOpacity>
+            </View>
+
+            {isDashboard && (
+              <View style={{ marginTop: 12 }}>
+                <Text style={s.reportSectionLabel}>Seleccionar área a exportar:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 8 }}>
+                  {RESOURCES.map((item) => (
+                    <Chip
+                      key={item.id}
+                      label={item.label}
+                      active={selectedReportResource === item.id}
+                      onPress={() => setSelectedReportResource(item.id)}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
+            {!isDashboard && filterValue ? (
+              <View style={s.reportScopeBox}>
+                <Text style={s.reportSectionLabel}>Alcance del reporte:</Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                  <TouchableOpacity
+                    style={[s.reportScopeOption, reportScope === 'filtered' && s.reportScopeOptionActive]}
+                    onPress={() => setReportScope('filtered')}
+                  >
+                    <Text style={[s.reportScopeOptionText, reportScope === 'filtered' && s.reportScopeOptionTextActive]}>
+                      Filtrados ({visibleRecords.length})
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[s.reportScopeOption, reportScope === 'all' && s.reportScopeOptionActive]}
+                    onPress={() => setReportScope('all')}
+                  >
+                    <Text style={[s.reportScopeOptionText, reportScope === 'all' && s.reportScopeOptionTextActive]}>
+                      Todos ({records.length})
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
+
+            <Text style={[s.reportSectionLabel, { marginTop: 14 }]}>Elige el formato de descarga:</Text>
+
+            <TouchableOpacity
+              style={s.reportFormatCard}
+              disabled={downloadingReport}
+              onPress={() => handleDownloadReport('pdf')}
+              activeOpacity={0.7}
+            >
+              <View style={[s.reportFormatIconBox, { backgroundColor: '#E5F4F3' }]}>
+                <Ionicons name="document" size={26} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={s.reportFormatTitle}>Documento PDF Ejecutivo</Text>
+                <Text style={s.reportFormatDesc}>
+                  Diseño profesional para descargar, compartir o imprimir con membrete oficial y estadísticas.
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[s.reportFormatCard, { marginTop: 10 }]}
+              disabled={downloadingReport}
+              onPress={() => handleDownloadReport('csv')}
+              activeOpacity={0.7}
+            >
+              <View style={[s.reportFormatIconBox, { backgroundColor: '#E6F9F0' }]}>
+                <Ionicons name="grid" size={26} color="#137547" />
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={s.reportFormatTitle}>Hoja de Cálculo Excel / CSV</Text>
+                <Text style={s.reportFormatDesc}>
+                  Descarga en archivo .csv estructurado (UTF-8) compatible con Excel, Google Sheets y Numbers.
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </TouchableOpacity>
+
+            {downloadingReport && (
+              <View style={s.reportLoadingOverlay}>
+                <ActivityIndicator size="large" color={colors.primary} />
+                <Text style={s.reportLoadingText}>Generando y preparando descarga...</Text>
+              </View>
+            )}
+
+            <Btn
+              title="Cerrar"
+              kind="ghost"
+              disabled={downloadingReport}
+              onPress={() => setReportModalVisible(false)}
+              style={{ marginTop: 16 }}
+            />
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1247,6 +1436,31 @@ const s = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   welcomeCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 4 },
   resourceIntro: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
+  reportBannerCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginTop: 10, marginBottom: 8, shadowColor: '#102A43', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  reportBannerIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
+  reportBannerTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginBottom: 2 },
+  reportBannerButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderRadius: 11, minHeight: 42, paddingHorizontal: 12, marginLeft: 8 },
+  reportBannerButtonText: { color: '#fff', fontSize: 12, fontWeight: '700', marginLeft: 5 },
+  reportButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#E5F4F3', borderWidth: 1, borderColor: '#C6E5E3', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  reportButtonText: { color: colors.primary, fontSize: 12, fontWeight: '700', marginLeft: 5 },
+  reportModalBackdrop: { flex: 1, justifyContent: 'center', backgroundColor: 'rgba(16, 42, 67, 0.5)', padding: 16 },
+  reportModalCard: { width: '100%', maxWidth: 520, maxHeight: '92%', alignSelf: 'center', backgroundColor: '#fff', borderRadius: 22, padding: 18, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  reportModalHeader: { flexDirection: 'row', alignItems: 'center', paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
+  reportIconBox: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center' },
+  reportModalHeading: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  reportModalSubheading: { color: colors.muted, fontSize: 13, marginTop: 2 },
+  reportSectionLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  reportScopeBox: { backgroundColor: '#F5F7F8', borderRadius: 12, padding: 11, marginTop: 8 },
+  reportScopeOption: { flex: 1, minHeight: 38, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 8 },
+  reportScopeOptionActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  reportScopeOptionText: { color: colors.text, fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  reportScopeOptionTextActive: { color: '#fff' },
+  reportFormatCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, minHeight: 82, shadowColor: '#102A43', shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  reportFormatIconBox: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  reportFormatTitle: { color: colors.text, fontSize: 14, fontWeight: '800' },
+  reportFormatDesc: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 3 },
+  reportLoadingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(255,255,255,0.88)', alignItems: 'center', justifyContent: 'center', zIndex: 1 },
+  reportLoadingText: { color: colors.text, fontSize: 13, fontWeight: '600', marginTop: 10 },
   welcomeIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   welcomeTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 2 },
   resourcesGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 4 },

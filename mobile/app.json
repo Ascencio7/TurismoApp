@@ -27,7 +27,9 @@
           "photosPermission": "Necesitamos acceso a tus fotos para actualizar perfiles y agregar imágenes a los destinos."
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-sharing",
+      "expo-font"
     ],
     "android": {
       "permissions": [

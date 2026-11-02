@@ -15,6 +15,40 @@ export const Btn = ({ title, onPress, kind = 'primary', style, disabled = false 
   </TouchableOpacity>
 );
 
+export const ReportCard = ({ title, description, icon = 'document-text-outline', onPdf, onCsv }) => (
+  <View style={s.reportCard}>
+    <View style={s.reportCardHeader}>
+      <View style={s.reportCardIcon}>
+        <Ionicons name={icon} size={22} color={colors.primary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.reportCardTitle}>{title}</Text>
+        <Text style={s.reportCardDescription}>{description}</Text>
+      </View>
+    </View>
+    <View style={s.reportCardActions}>
+      <TouchableOpacity
+        style={[s.reportAction, s.reportPdfAction]}
+        onPress={onPdf}
+        accessibilityRole="button"
+        accessibilityLabel={`Descargar ${title} en PDF`}
+      >
+        <Ionicons name="document-text-outline" size={18} color="#fff" />
+        <Text style={s.reportActionText}>PDF</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[s.reportAction, s.reportCsvAction]}
+        onPress={onCsv}
+        accessibilityRole="button"
+        accessibilityLabel={`Descargar ${title} en CSV`}
+      >
+        <Ionicons name="grid-outline" size={18} color="#fff" />
+        <Text style={s.reportActionText}>Excel / CSV</Text>
+      </TouchableOpacity>
+    </View>
+  </View>
+);
+
 export const Stars = ({ value = 0, size = 16, onChange }) => (
   <View style={{ flexDirection: 'row' }}>
     {[1, 2, 3, 4, 5].map((n) => (
@@ -80,6 +114,16 @@ export const s = StyleSheet.create({
   btn: { backgroundColor: colors.primary, paddingVertical: 12, borderRadius: 10, alignItems: 'center', paddingHorizontal: 16 },
   btnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.primary },
   btnTxt: { color: '#fff', fontWeight: '600' },
+  reportCard: { backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, marginBottom: 10, shadowColor: '#102A43', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  reportCardHeader: { flexDirection: 'row', alignItems: 'center' },
+  reportCardIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
+  reportCardTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
+  reportCardDescription: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 2 },
+  reportCardActions: { flexDirection: 'row', marginTop: 12, gap: 9 },
+  reportAction: { flex: 1, minHeight: 44, borderRadius: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 8 },
+  reportPdfAction: { backgroundColor: colors.primary },
+  reportCsvAction: { backgroundColor: '#137547' },
+  reportActionText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   section: { fontSize: 17, fontWeight: '700', color: colors.text, marginBottom: 8 },
   card: { backgroundColor: colors.card, borderRadius: 16, marginBottom: 14, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   cover: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

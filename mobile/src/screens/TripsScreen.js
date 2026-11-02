@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { View, Text, ScrollView, TextInput, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useApp } from '../context/AppContext';
-import { Btn, Section } from '../components/UI';
+import { Btn, ReportCard, Section } from '../components/UI';
 import { colors } from '../theme';
+import { exportReservationsReport } from '../services/reportService';
 
 export default function TripsScreen({ navigation }) {
-  const { itineraries, addItinerary, removeItinerary, reservations, cancelReservation, destinations } = useApp();
+  const { itineraries, addItinerary, removeItinerary, reservations, cancelReservation, destinations, user } = useApp();
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -23,6 +24,18 @@ export default function TripsScreen({ navigation }) {
     }
   };
   const total = reservations.reduce((s, r) => s + r.price, 0);
+  const downloadReservations = async (format) => {
+    try {
+      await exportReservationsReport({
+        reservations,
+        destinations,
+        format,
+        userName: user?.name || user?.nombreCompleto || 'Viajero',
+      });
+    } catch (error) {
+      Alert.alert('No se generó el reporte', error.message || 'No se pudo descargar el reporte de reservas.');
+    }
+  };
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 14 }} keyboardShouldPersistTaps="handled">
@@ -67,7 +80,14 @@ export default function TripsScreen({ navigation }) {
             }}>Cancelar</Text>
           </View>
         ))}
-        {reservations.length > 0 && <Text style={[s.bold, { textAlign: 'right' }]}>Total: ${total}</Text>}
+        {reservations.length > 0 && <Text style={[s.bold, { textAlign: 'right', marginBottom: 8 }]}>Total: ${total}</Text>}
+        <ReportCard
+          title="Reporte de reservas"
+          description="Descarga el resumen de tus reservas y sus costos."
+          icon="ticket-outline"
+          onPdf={() => downloadReservations('pdf')}
+          onCsv={() => downloadReservations('csv')}
+        />
       </Section>
     </ScrollView>
   );
