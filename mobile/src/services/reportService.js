@@ -194,7 +194,7 @@ export function buildReportHtml({
   columns,
   rows,
   summaryCards = [],
-  generatedBy = 'TurismoApp Admin',
+  generatedBy = 'Explora Admin',
 }) {
   const now = new Date();
   const dateStr = now.toLocaleDateString('es-SV', {
@@ -252,7 +252,7 @@ export function buildReportHtml({
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(title)} - TurismoApp</title>
+  <title>${escapeHtml(title)} - Explora</title>
   <style>
     @page {
       size: letter landscape;
@@ -416,9 +416,9 @@ export function buildReportHtml({
 <body>
   <div class="header">
     <div class="brand-section">
-      <div class="brand-logo">TURISMO APP</div>
+      <div class="brand-logo">EXPLORA</div>
       <div>
-        <h1 class="brand-title">TurismoApp El Salvador</h1>
+        <h1 class="brand-title">Explora El Salvador</h1>
         <div class="brand-subtitle">${escapeHtml(subtitle)}</div>
       </div>
     </div>
@@ -446,7 +446,7 @@ export function buildReportHtml({
   </table>
 
   <div class="footer">
-    <div>TurismoApp • Plataforma Digital de Turismo Nacional de El Salvador</div>
+    <div>Explora • Plataforma Digital de Turismo Nacional de El Salvador</div>
     <div>Documento oficial generado digitalmente • Válido para control y auditoría</div>
   </div>
 </body>
@@ -458,7 +458,7 @@ export function buildReportHtml({
  * Descarga o comparte el reporte como PDF usando expo-print y expo-sharing
  * Compatible al 100% con Web, Android y iOS
  */
-export async function downloadReportPdf({ html, filename = 'reporte_turismoapp.pdf' }) {
+export async function downloadReportPdf({ html, filename = 'reporte_explora.pdf' }) {
   const cleanName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
 
   if (Platform.OS === 'web') {
@@ -512,7 +512,7 @@ export async function downloadReportPdf({ html, filename = 'reporte_turismoapp.p
  * Descarga o comparte el reporte como archivo CSV / Excel (.csv con BOM UTF-8)
  * Compatible al 100% con Web, Android y iOS
  */
-export async function downloadReportCsv({ columns, rows, filename = 'reporte_turismoapp.csv' }) {
+export async function downloadReportCsv({ columns, rows, filename = 'reporte_explora.csv' }) {
   const cleanName = filename.endsWith('.csv') ? filename : `${filename}.csv`;
 
   // Encabezados
@@ -649,7 +649,7 @@ export async function exportResourceData({
 
   const html = buildReportHtml({
     title: resourceTitle,
-    subtitle: `Reporte de gestión - TurismoApp El Salvador`,
+    subtitle: `Reporte de gestión - Explora El Salvador`,
     columns,
     rows: normalizedRows,
     summaryCards,
@@ -662,10 +662,67 @@ export async function exportResourceData({
   });
 }
 
+async function exportTableReport({ title, subtitle, filename, columns, rows, format = 'pdf', userName }) {
+  const reportFilename = `${filename}_${new Date().toISOString().slice(0, 10)}`;
+  if (format === 'csv') {
+    return downloadReportCsv({ columns, rows, filename: `${reportFilename}.csv` });
+  }
+
+  const html = buildReportHtml({
+    title,
+    subtitle,
+    columns,
+    rows,
+    summaryCards: [{ label: 'Total de registros', value: String(rows.length) }],
+    generatedBy: userName,
+  });
+  return downloadReportPdf({ html, filename: `${reportFilename}.pdf` });
+}
 
 /**
  * Reporte para exportar un itinerario completo del viajero
  */
+export async function exportItinerariesReport({ itineraries = [], destinations = [], format = 'pdf', userName = 'Viajero' }) {
+  const destinationById = new Map(destinations.map((destination) => [String(destination.id || destination._id), destination]));
+  const rows = itineraries.map((itinerary) => {
+    const days = itinerary.days || itinerary.dias || [];
+    const stops = days.flat();
+    const route = days
+      .map((day, index) => {
+        const names = day
+          .map((id) => {
+            const destination = destinationById.get(String(id));
+            return destination ? destination.name || destination.nombre : null;
+          })
+          .filter(Boolean);
+        return names.length ? `Día ${index + 1}: ${names.join(' → ')}` : null;
+      })
+      .filter(Boolean)
+      .join(' | ');
+    return {
+      nombre: itinerary.name || itinerary.titulo || 'Mi viaje',
+      dias: String(days.length),
+      destinos: String(stops.length),
+      ruta: route || 'Sin destinos agregados',
+    };
+  });
+
+  return exportTableReport({
+    title: 'Mis Itinerarios',
+    subtitle: 'Resumen de itinerarios y destinos planificados - Explora',
+    filename: 'explora_mis_itinerarios',
+    columns: [
+      { key: 'nombre', label: 'Itinerario' },
+      { key: 'dias', label: 'Días' },
+      { key: 'destinos', label: 'Destinos' },
+      { key: 'ruta', label: 'Ruta planificada' },
+    ],
+    rows,
+    format,
+    userName,
+  });
+}
+
 export async function exportItineraryReport({ itinerary, destinations = [], format = 'pdf', userName = 'Viajero' }) {
   if (!itinerary) return;
   const destMap = new Map(destinations.map((d) => [String(d.id || d._id), d]));
@@ -702,7 +759,7 @@ export async function exportItineraryReport({ itinerary, destinations = [], form
 
   const html = buildReportHtml({
     title,
-    subtitle: 'Plan de Viaje y Rutas Turísticas - TurismoApp',
+    subtitle: 'Plan de Viaje y Rutas Turísticas - Explora',
     columns,
     rows,
     summaryCards: [
@@ -747,7 +804,7 @@ export async function exportReservationsReport({ reservations = [], destinations
 
   const html = buildReportHtml({
     title: 'Mis Reservas de Turismo',
-    subtitle: 'Comprobante y Resumen de Reservas - TurismoApp',
+    subtitle: 'Comprobante y Resumen de Reservas - Explora',
     columns,
     rows,
     summaryCards: [
@@ -758,4 +815,86 @@ export async function exportReservationsReport({ reservations = [], destinations
   });
 
   return await downloadReportPdf({ html, filename: `${baseFilename}.pdf` });
+}
+
+export async function exportGuideToursReport({ tours = [], destinations = [], format = 'pdf', userName = 'Guía' }) {
+  const destinationById = new Map(destinations.map((destination) => [String(destination.id || destination._id), destination]));
+  const rows = tours.map((tour) => {
+    const destination = destinationById.get(String(tour.destId || tour.destinoId));
+    return {
+      nombre: tour.title || tour.titulo || 'Tour',
+      destino: destination ? `${destination.name || destination.nombre} · ${destination.city || destination.ciudad || ''}` : 'Destino no disponible',
+      duracion: `${Number(tour.duration || tour.duracionHoras) || 0} h`,
+      precio: `$${(Number(tour.price ?? tour.precioPorPersona) || 0).toFixed(2)}`,
+      estado: (tour.active ?? tour.activo) ? 'Activo' : 'Inactivo',
+    };
+  });
+
+  return exportTableReport({
+    title: 'Mis Tours Publicados',
+    subtitle: 'Reporte profesional de servicios turísticos - Explora',
+    filename: 'explora_guia_tours',
+    columns: [
+      { key: 'nombre', label: 'Tour' },
+      { key: 'destino', label: 'Destino' },
+      { key: 'duracion', label: 'Duración' },
+      { key: 'precio', label: 'Precio por persona' },
+      { key: 'estado', label: 'Estado' },
+    ],
+    rows,
+    format,
+    userName,
+  });
+}
+
+export async function exportGuideRequestsReport({ requests = [], format = 'pdf', userName = 'Guía' }) {
+  const rows = requests.map((request) => ({
+    cliente: request.touristName || 'Turista',
+    destino: [request.destName, request.destCity].filter(Boolean).join(' · ') || 'A convenir',
+    fecha: request.proposedDate ? formatDate(request.proposedDate) : 'A convenir',
+    personas: String(Number(request.peopleCount) || 1),
+    presupuesto: `$${(Number(request.offeredBudget) || 0).toFixed(2)}`,
+    estado: request.status || 'Pendiente',
+    detalles: request.requirements || '-',
+  }));
+
+  return exportTableReport({
+    title: 'Solicitudes de Tours Recibidas',
+    subtitle: 'Seguimiento de solicitudes de clientes - Explora',
+    filename: 'explora_guia_solicitudes',
+    columns: [
+      { key: 'cliente', label: 'Cliente' },
+      { key: 'destino', label: 'Destino' },
+      { key: 'fecha', label: 'Fecha propuesta' },
+      { key: 'personas', label: 'Personas' },
+      { key: 'presupuesto', label: 'Presupuesto' },
+      { key: 'estado', label: 'Estado' },
+      { key: 'detalles', label: 'Detalles' },
+    ],
+    rows,
+    format,
+    userName,
+  });
+}
+
+export async function exportGuideAvailabilityReport({ availability = [], format = 'pdf', userName = 'Guía' }) {
+  const rows = availability.map((item) => ({
+    fecha: formatDate(item.date || item.fecha),
+    estado: item.status || item.estado || 'Disponible',
+    notas: item.notes || item.notas || '-',
+  }));
+
+  return exportTableReport({
+    title: 'Mi Agenda de Guía',
+    subtitle: 'Reporte de disponibilidad y fechas reservadas - Explora',
+    filename: 'explora_guia_agenda',
+    columns: [
+      { key: 'fecha', label: 'Fecha' },
+      { key: 'estado', label: 'Estado' },
+      { key: 'notas', label: 'Notas' },
+    ],
+    rows,
+    format,
+    userName,
+  });
 }

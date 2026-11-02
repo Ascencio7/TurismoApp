@@ -67,13 +67,15 @@ export default function ItineraryScreen({ route, navigation }) {
         </View>
       ))}
       <Btn title={saving ? 'Guardando…' : '+ Agregar día'} disabled={saving} onPress={() => saveChange(() => addDay(it.id))} />
-      <ReportCard
-        title="Reporte del itinerario"
-        description="Guarda o comparte el plan de viaje en el formato que prefieras."
-        icon="map-outline"
-        onPdf={() => downloadReport('pdf')}
-        onCsv={() => downloadReport('csv')}
-      />
+      {user?.role === 'usuario' && (
+        <ReportCard
+          title="Reporte del itinerario"
+          description="Guarda o comparte el plan de viaje en el formato que prefieras."
+          icon="map-outline"
+          onPdf={() => downloadReport('pdf')}
+          onCsv={() => downloadReport('csv')}
+        />
+      )}
 
       <Modal visible={pick !== null} transparent animationType="slide" onRequestClose={() => setPick(null)}>
         <View style={s.overlay}>

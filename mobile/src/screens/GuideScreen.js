@@ -13,8 +13,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
-import { Section } from '../components/UI';
+import { ReportCard, Section } from '../components/UI';
 import { colors } from '../theme';
+import {
+  exportGuideAvailabilityReport,
+  exportGuideRequestsReport,
+  exportGuideToursReport,
+} from '../services/reportService';
 
 const GUIDE_PRIMARY = '#137547';
 const GUIDE_ACCENT = '#D97706';
@@ -24,6 +29,7 @@ export default function GuideScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const {
     user,
+    destinations,
     logout,
     customTourRequests,
     guideAvailability,
@@ -119,6 +125,18 @@ export default function GuideScreen({ navigation }) {
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Cerrar sesión', style: 'destructive', onPress: logout },
     ]);
+  };
+
+  const downloadGuideReport = async (exporter, data, format) => {
+    try {
+      await exporter({
+        ...data,
+        format,
+        userName: user?.name || user?.nombreCompleto || 'Guía',
+      });
+    } catch (error) {
+      Alert.alert('No se generó el reporte', error.message || 'No se pudo descargar el reporte.');
+    }
   };
 
   return (
@@ -317,6 +335,30 @@ export default function GuideScreen({ navigation }) {
               <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
             </TouchableOpacity>
           </View>
+        </Section>
+
+        <Section title="Reportes profesionales">
+          <ReportCard
+            title="Mis tours publicados"
+            description="Consulta tus servicios, destinos, duración, precios y estado."
+            icon="walk-outline"
+            onPdf={() => downloadGuideReport(exportGuideToursReport, { tours: tourServices, destinations }, 'pdf')}
+            onCsv={() => downloadGuideReport(exportGuideToursReport, { tours: tourServices, destinations }, 'csv')}
+          />
+          <ReportCard
+            title="Solicitudes de clientes"
+            description="Revisa las solicitudes recibidas, fechas, presupuestos y estados."
+            icon="mail-unread-outline"
+            onPdf={() => downloadGuideReport(exportGuideRequestsReport, { requests: customTourRequests }, 'pdf')}
+            onCsv={() => downloadGuideReport(exportGuideRequestsReport, { requests: customTourRequests }, 'csv')}
+          />
+          <ReportCard
+            title="Mi agenda y disponibilidad"
+            description="Exporta tus fechas disponibles, reservadas o bloqueadas."
+            icon="calendar-outline"
+            onPdf={() => downloadGuideReport(exportGuideAvailabilityReport, { availability: guideAvailability }, 'pdf')}
+            onCsv={() => downloadGuideReport(exportGuideAvailabilityReport, { availability: guideAvailability }, 'csv')}
+          />
         </Section>
 
         {/* Sección: Solicitudes Pendientes Recientes */}
@@ -693,4 +735,3 @@ const s = StyleSheet.create({
   agendaDate: { fontSize: 13, fontWeight: '700', color: colors.text },
   agendaNotes: { fontSize: 11, color: colors.muted, marginTop: 1 },
 });
-

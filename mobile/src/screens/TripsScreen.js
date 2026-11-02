@@ -3,7 +3,7 @@ import { View, Text, ScrollView, TextInput, StyleSheet, TouchableOpacity, Alert 
 import { useApp } from '../context/AppContext';
 import { Btn, ReportCard, Section } from '../components/UI';
 import { colors } from '../theme';
-import { exportReservationsReport } from '../services/reportService';
+import { exportItinerariesReport, exportReservationsReport } from '../services/reportService';
 
 export default function TripsScreen({ navigation }) {
   const { itineraries, addItinerary, removeItinerary, reservations, cancelReservation, destinations, user } = useApp();
@@ -34,6 +34,18 @@ export default function TripsScreen({ navigation }) {
       });
     } catch (error) {
       Alert.alert('No se generó el reporte', error.message || 'No se pudo descargar el reporte de reservas.');
+    }
+  };
+  const downloadItineraries = async (format) => {
+    try {
+      await exportItinerariesReport({
+        itineraries,
+        destinations,
+        format,
+        userName: user?.name || user?.nombreCompleto || 'Viajero',
+      });
+    } catch (error) {
+      Alert.alert('No se generó el reporte', error.message || 'No se pudo descargar el reporte de itinerarios.');
     }
   };
 
@@ -81,14 +93,25 @@ export default function TripsScreen({ navigation }) {
           </View>
         ))}
         {reservations.length > 0 && <Text style={[s.bold, { textAlign: 'right', marginBottom: 8 }]}>Total: ${total}</Text>}
-        <ReportCard
-          title="Reporte de reservas"
-          description="Descarga el resumen de tus reservas y sus costos."
-          icon="ticket-outline"
-          onPdf={() => downloadReservations('pdf')}
-          onCsv={() => downloadReservations('csv')}
-        />
       </Section>
+      {user?.role === 'usuario' && (
+        <Section title="📄 Mis reportes de viaje">
+          <ReportCard
+            title="Reporte de itinerarios"
+            description="Tus planes de viaje, destinos y rutas organizados por día."
+            icon="map-outline"
+            onPdf={() => downloadItineraries('pdf')}
+            onCsv={() => downloadItineraries('csv')}
+          />
+          <ReportCard
+            title="Reporte de reservas"
+            description="El resumen de tus reservas y sus costos."
+            icon="ticket-outline"
+            onPdf={() => downloadReservations('pdf')}
+            onCsv={() => downloadReservations('csv')}
+          />
+        </Section>
+      )}
     </ScrollView>
   );
 }
