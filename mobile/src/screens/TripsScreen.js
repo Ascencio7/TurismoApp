@@ -4,6 +4,9 @@ import { useApp } from '../context/AppContext';
 import { Btn, ReportCard, Section } from '../components/UI';
 import { colors } from '../theme';
 import { exportItinerariesReport, exportReservationsReport } from '../services/reportService';
+import Fontisto from 'react-native-vector-icons/Fontisto';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import FontAwesome from 'react-native-vector-icons/FontAwesome';
 
 export default function TripsScreen({ navigation }) {
   const { itineraries, addItinerary, removeItinerary, reservations, cancelReservation, destinations, user } = useApp();
@@ -56,7 +59,13 @@ export default function TripsScreen({ navigation }) {
         <Btn title={saving ? 'Guardando…' : 'Crear'} onPress={create} disabled={saving} />
       </View>
 
-      <Section title="🗺️ Mis itinerarios">
+      <Section
+        title={
+          <>
+            <Fontisto name="map" color="#000" size={18} /> Mis itinerarios
+          </>
+        }
+      >
         {itineraries.length === 0 && <Text style={s.muted}>Aún no tienes itinerarios. Crea uno arriba.</Text>}
         {itineraries.map((it) => (
           <TouchableOpacity key={it.id} style={s.card} onPress={() => navigation.navigate('Itinerario', { id: it.id })}>
@@ -64,18 +73,26 @@ export default function TripsScreen({ navigation }) {
               <Text style={s.bold}>{it.name}</Text>
               <Text style={s.muted}>{it.days.length} día(s) · {it.days.flat().length} destino(s)</Text>
             </View>
-            <Text style={{ color: colors.danger }} onPress={() => Alert.alert('Eliminar', `¿Eliminar "${it.name}"?`, [{ text: 'No' }, { text: 'Sí', style: 'destructive', onPress: async () => {
-              try {
-                await removeItinerary(it.id);
-              } catch (error) {
-                Alert.alert('No se eliminó', error.message);
+            <Text style={{ color: colors.danger }} onPress={() => Alert.alert('Eliminar', `¿Eliminar "${it.name}"?`, [{ text: 'No' }, {
+              text: 'Sí', style: 'destructive', onPress: async () => {
+                try {
+                  await removeItinerary(it.id);
+                } catch (error) {
+                  Alert.alert('No se eliminó', error.message);
+                }
               }
-            } }])}>Eliminar</Text>
+            }])}>Eliminar</Text>
           </TouchableOpacity>
         ))}
       </Section>
 
-      <Section title="🎫 Mis reservas">
+      <Section
+        title={
+          <>
+            <Ionicons name="ticket-outline" color="#000" size={24} /> Mis reservas
+          </>
+        }
+      >
         {reservations.length === 0 && <Text style={s.muted}>No tienes reservas.</Text>}
         {reservations.map((r) => (
           <View key={r.id} style={s.card}>
@@ -95,7 +112,13 @@ export default function TripsScreen({ navigation }) {
         {reservations.length > 0 && <Text style={[s.bold, { textAlign: 'right', marginBottom: 8 }]}>Total: ${total}</Text>}
       </Section>
       {user?.role === 'usuario' && (
-        <Section title="📄 Mis reportes de viaje">
+        <Section
+          title={
+            <>
+              <FontAwesome name="newspaper-o" color="#000" size={20} /> Mis reportes de viaje
+            </>
+          }
+        >
           <ReportCard
             title="Reporte de itinerarios"
             description="Tus planes de viaje, destinos y rutas organizados por día."

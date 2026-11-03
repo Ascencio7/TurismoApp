@@ -3,8 +3,14 @@ import { View, Text, ScrollView, StyleSheet, Modal, TouchableOpacity, Alert, Ima
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { Btn, Stars, Section, Chip, destIcon } from '../components/UI';
-import { getWeather, hasCoords, weatherLabel } from '../services/api';
+import {
+  getWeather,
+  hasCoords,
+  weatherLabel,
+  weatherIcon
+} from '../services/api';
 import { colors } from '../theme';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 const HERO_H = 260;
 
@@ -224,7 +230,11 @@ export default function DestinationScreen({ route, navigation }) {
         )}
 
         <View style={[s.box, s.inline, { marginTop: 12 }]}>
-          <Ionicons name="partly-sunny" size={28} color={colors.accent} />
+        <Ionicons
+  name={weather ? weatherIcon(weather.code) : 'partly-sunny'}
+  size={32}
+  color={colors.accent}
+/>
           <View style={{ marginLeft: 12, flex: 1 }}>
             {weather === undefined && <Text style={s.muted}>Cargando clima…</Text>}
             {weather === null && <Text style={s.muted}>Clima no disponible sin conexión.</Text>}
@@ -237,7 +247,13 @@ export default function DestinationScreen({ route, navigation }) {
           </View>
         </View>
 
-        <Section title="🏨 Dónde dormir">
+        <Section
+               title={
+                 <>
+                   <Ionicons name="business-outline" color="#000" size={20} /> Dónde dormir
+                 </>
+               }
+             >
           {dest.lodging.length === 0 && <Text style={s.muted}>Aún no hay alojamientos registrados para este destino.</Text>}
           {dest.lodging.map((l) => (
             <View key={l.name} style={[s.box, s.offer]}>
@@ -249,7 +265,13 @@ export default function DestinationScreen({ route, navigation }) {
             </View>
           ))}
         </Section>
-        <Section title="🎟️ Qué hacer">
+        <Section
+               title={
+                 <>
+                   <Ionicons name="ticket-outline" color="#000" size={22} /> Qué hacer
+                 </>
+               }
+             >
           {dest.activities.length === 0 && <Text style={s.muted}>Aún no hay actividades registradas para este destino.</Text>}
           {dest.activities.map((a) => (
             <View key={a.name} style={[s.box, s.offer]}>
@@ -262,7 +284,13 @@ export default function DestinationScreen({ route, navigation }) {
           ))}
         </Section>
 
-        <Section title="🎉 Eventos y festividades">
+         <Section
+               title={
+                 <>
+                   <MaterialCommunityIcons name="party-popper" color="#000" size={22} /> Eventos y festividades
+                 </>
+               }
+             >
           {destinationEvents.length === 0 && <Text style={s.muted}>No hay eventos publicados para este destino.</Text>}
           {destinationEvents.map((event) => (
             <View key={event.id} style={[s.box, s.eventCard]}>
@@ -279,7 +307,13 @@ export default function DestinationScreen({ route, navigation }) {
           ))}
         </Section>
 
-        <Section title="🧭 Tours guiados">
+        <Section
+               title={
+                 <>
+                   <Ionicons name="compass-outline" color="#000" size={22}  /> Tours guiados
+                 </>
+               }
+             >
           {destinationTours.length === 0 && <Text style={s.muted}>No hay tours disponibles para este destino.</Text>}
           {destinationTours.map((tour) => (
             <View key={tour.id} style={[s.box, s.offer]}>

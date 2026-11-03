@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useApp } from '../context/AppContext';
 import { Btn, Chip, Section } from '../components/UI';
 import { TRIP_TYPES, INTERESTS, BUDGETS } from '../data/mock';
+import AntDesign from 'react-native-vector-icons/AntDesign';
 import { colors } from '../theme';
 
 function PasswordField({ placeholder, value, onChangeText, visible, onToggle, editable }) {
@@ -121,7 +122,7 @@ export default function ProfileScreen({ navigation }) {
       <View style={s.head}>
         {user?.photo
           ? <Image source={{ uri: user.photo }} style={s.avatar} />
-          : <Text style={{ fontSize: 44 }}>🙂</Text>}
+          : <Text style={{ fontSize: 44 }}><AntDesign name="user" color="#000" size={24} /></Text>}
         <Text style={s.name}>{user?.nombre || user?.name || 'Usuario'}</Text>
         <Text style={{ color: colors.muted }}>{user?.correo || user?.email}</Text>
         {!!roleLabel && <Text style={s.badge}>{roleLabel}</Text>}
@@ -213,7 +214,7 @@ export default function ProfileScreen({ navigation }) {
               <View key={place.id} style={s.savedPlace}>
                 <TouchableOpacity style={{ flex: 1 }} onPress={() => navigation.navigate('Destino', { id: destination.id })}>
                   <Text style={s.collectionLabel}>{place.collection}</Text>
-                  <Text style={s.fav}>{destination.emoji} {destination.name} — {destination.city}</Text>
+                  <Text style={s.fav}><Ionicons name="location-sharp" color="#c51e1e" size={20} />{destination.name} — {destination.city}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={async () => {

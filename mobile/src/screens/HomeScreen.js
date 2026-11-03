@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { Chip, DestinationCard } from '../components/UI';
 import { TRIP_TYPES, INTERESTS, BUDGETS } from '../data/mock';
 import { colors } from '../theme';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
@@ -53,14 +54,34 @@ export default function HomeScreen({ navigation }) {
 
   const header = (
     <View>
-      <Text style={s.hello}>{firstName ? `Hola, ${firstName} 👋` : 'Hola 👋'}</Text>
-      <Text style={s.sub}>¿A dónde vamos hoy?</Text>
+  <Text style={s.hello}>
+  {firstName ? (
+    <>
+      Hola, {firstName}{' '}
+      <MaterialCommunityIcons
+        name="hand-wave-outline"
+        color="#000"
+        size={22}
+      />
+      {'\n\n'}
+    </>
+  ) : (
+    <>
+      Hola{' '}
+      <MaterialCommunityIcons
+        name="hand-wave-outline"
+        color="#000"
+        size={20}
+      />
+    </>
+  )}
+</Text>
 
       {dataSource !== 'atlas' && (
         <Text style={s.offline}>
           {dataSource === 'cache'
-            ? '📴 Sin conexión con el servidor: mostrando los últimos destinos guardados. Desliza hacia abajo para reintentar.'
-            : '📴 Sin conexión con el servidor: mostrando destinos de ejemplo (no se pueden reservar ni reseñar). Desliza hacia abajo para reintentar.'}
+            ? 'Sin conexión con el servidor: mostrando los últimos destinos guardados. Desliza hacia abajo para reintentar.'
+            : 'Sin conexión con el servidor: mostrando destinos de ejemplo (no se pueden reservar ni reseñar). Desliza hacia abajo para reintentar.'}
         </Text>
       )}
 
@@ -93,7 +114,7 @@ export default function HomeScreen({ navigation }) {
 
       {!filtering && suggested.length > 0 && (
         <View style={{ marginTop: 12 }}>
-          <Text style={s.section}>⭐ Sugerencias para ti</Text>
+          <Text style={s.section}><Entypo name="star" color="#ffe600" size={24} /> Sugerencias para ti</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {suggested.map((d) => (
               <View key={d.id} style={{ width: 240, marginRight: 12 }}>
@@ -105,7 +126,9 @@ export default function HomeScreen({ navigation }) {
       )}
       {!filtering && suggested.length === 0 && (
         <TouchableOpacity onPress={() => navigation.navigate('Perfil')}>
-          <Text style={s.hint}>💡 Elige tus preferencias en <Text style={{ color: colors.primary, fontWeight: '700' }}>Perfil</Text> para recibir sugerencias.</Text>
+          <Text style={s.hint}>
+
+ <Ionicons name="bulb-outline" color="#000" size={20} />Elige tus preferencias en <Text style={{ color: colors.primary, fontWeight: '700' }}>Perfil</Text> para recibir sugerencias.</Text>
         </TouchableOpacity>
       )}
 

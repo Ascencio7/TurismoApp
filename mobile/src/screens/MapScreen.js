@@ -8,6 +8,7 @@ import LeafletMap from '../components/LeafletMap';
 import { Btn } from '../components/UI';
 import { distanceKm, hasCoords } from '../services/api';
 import { colors } from '../theme';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 
 const formatKm = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`);
 
@@ -58,7 +59,20 @@ export default function MapScreen({ navigation }) {
 
       <View style={s.panel}>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Btn style={{ flex: 1 }} title={locating ? 'Buscando…' : '📍 Cerca de mí'} onPress={locate} disabled={locating} />
+         <Btn
+  style={{ flex: 1 }}
+  title={
+    locating ? (
+      'Buscando…'
+    ) : (
+      <>
+       <Ionicons name="location-sharp" color="#c51e1e" size={20} /> Cerca de mí
+      </>
+    )
+  }
+  onPress={locate}
+  disabled={locating}
+/>
           <Btn kind="ghost" title="Ver todos" onPress={() => { setNearby([]); setRefitKey((k) => k + 1); }} />
         </View>
         {nearby.map((d) => (
