@@ -65,8 +65,8 @@ function Root() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' }}>
       <Image
-        source={require('./assets/images/logo3.png')}
-        style={{ width: 200, height: 200 }}
+        source={require('./assets/images/logo3-rounded.png')}
+        style={{ width: 200, height: 200, borderRadius: 24, overflow: 'hidden' }}
         resizeMode="contain"
       />
       <ActivityIndicator size="small" color="#fff" style={{ marginTop: 16 }} />
