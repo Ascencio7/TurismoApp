@@ -339,7 +339,6 @@ export default function ProfileScreen({ navigation }) {
         <View style={s.logoutIcon}><Ionicons name="log-out-outline" size={20} color={colors.danger} /></View>
         <View style={{ flex: 1 }}>
           <Text style={s.logoutTitle}>Cerrar sesión</Text>
-          <Text style={s.logoutSubtitle}>Salir de tu cuenta de Explora</Text>
         </View>
         <Ionicons name="chevron-forward" size={19} color={colors.danger} />
       </TouchableOpacity>

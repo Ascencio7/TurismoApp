@@ -3,6 +3,12 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 
+// Importación dinámica solo para Web 
+let html2pdf;
+if (Platform.OS === 'web') {
+  html2pdf = require('html2pdf.js');
+}
+
 // Diccionario de nombres legibles para recursos
 export const RESOURCE_TITLES = {
   destinations: 'Destinos Turísticos',
@@ -430,7 +436,7 @@ export function buildReportHtml({
   </div>
 
   <div class="report-title-bar">
-    <div class="report-title">📊 ${escapeHtml(title)}</div>
+    <div class="report-title">${escapeHtml(title)}</div>
     <div class="report-total">Total: ${rows.length} registros</div>
   </div>
 
@@ -455,28 +461,35 @@ export function buildReportHtml({
 }
 
 /**
- * Descarga o comparte el reporte como PDF usando expo-print y expo-sharing
- * Compatible al 100% con Web, Android y iOS
+ * Descarga o comparte el reporte como PDF
+ * Web: Usa html2pdf.js para descargar el archivo directamente.
+ * Android/iOS: Usa expo-print y expo-sharing.
  */
 export async function downloadReportPdf({ html, filename = 'reporte_explora.pdf' }) {
   const cleanName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
 
   if (Platform.OS === 'web') {
     try {
-      // En Web: expo-print invoca window.print(), pero abrimos también un iframe para imprimir directo
-      await Print.printAsync({ html });
-      return { success: true, method: 'print' };
+      // Crear un contenedor temporal en el DOM para renderizar el HTML
+      const element = document.createElement('div');
+      element.innerHTML = html;
+      
+      // Opciones de configuración de html2pdf
+      const opt = {
+        margin:       [10, 10, 10, 10],
+        filename:     cleanName,
+        image:        { type: 'jpeg', quality: 0.98 },
+        html2canvas:  { scale: 2, useCORS: true, letterRendering: true },
+        jsPDF:        { unit: 'mm', format: 'letter', orientation: 'landscape' }
+      };
+
+      // Generar y descargar el PDF
+      await html2pdf().set(opt).from(element).save();
+      
+      return { success: true, method: 'web_download' };
     } catch (error) {
-      // Fallback web: abrir en pestaña imprimible
-      const printWindow = window.open('', '_blank');
-      if (printWindow) {
-        printWindow.document.write(html);
-        printWindow.document.close();
-        printWindow.focus();
-        setTimeout(() => printWindow.print(), 350);
-        return { success: true, method: 'window' };
-      }
-      throw error;
+      console.error('Error generando PDF en Web:', error);
+      throw new Error('No se pudo generar el PDF. Asegúrate de tener instalada la librería html2pdf.js');
     }
   }
 

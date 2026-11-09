@@ -145,7 +145,9 @@ export default function HomeScreen({ navigation }) {
       )}
       {!filtering && suggested.length === 0 && (
         <TouchableOpacity onPress={() => navigation.navigate('Perfil')}>
-          <Text style={s.hint}>💡 Elige tus preferencias en <Text style={{ color: colors.primary, fontWeight: '700' }}>Perfil</Text> para recibir sugerencias.</Text>
+          <Text style={s.hint}>
+    <Ionicons name="bulb-outline"  color={colors.primary} size={20} />
+Elige tus preferencias en <Text style={{ color: colors.primary, fontWeight: '700' }}>Perfil</Text> para recibir sugerencias.</Text>
         </TouchableOpacity>
       )}
 
