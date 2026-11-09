@@ -6,6 +6,7 @@ import { TRAVELERS, SEASONS, BUDGETS } from '../data/mock';
 import { colors } from '../theme';
 
 export default function ReviewsScreen({ route, navigation }) {
+  s = createStyles();
   const { reviews, destinations, addReview, removeReview, user } = useApp();
   const dest = destinations.find((d) => d.id === route.params.id);
   const [traveler, setTraveler] = useState(null);
@@ -103,11 +104,12 @@ export default function ReviewsScreen({ route, navigation }) {
   );
 }
 
-const s = StyleSheet.create({
+let s;
+const createStyles = () => StyleSheet.create({
   label: { fontWeight: '600', color: colors.muted, marginTop: 6, marginBottom: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap' },
   rowB: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
+  card: { backgroundColor: colors.card, borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
   bold: { fontWeight: '700', color: colors.text },
   muted: { color: colors.muted, fontSize: 13 },
   h: { fontSize: 20, fontWeight: '700', marginBottom: 8 },

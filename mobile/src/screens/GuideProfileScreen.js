@@ -15,9 +15,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { Btn } from '../components/UI';
 import { colors } from '../theme';
+import { nonNegativeNumericInput } from '../utils/numericInput';
 
-const GUIDE_PRIMARY = '#137547';
-const GUIDE_BG = '#F4F7F5';
+const GUIDE_PRIMARY = colors.primary;
 
 const DEPARTAMENTOS_SV = [
   'Ahuachapán',
@@ -47,6 +47,7 @@ const IDIOMAS_COMUNES = [
 ];
 
 export default function GuideProfileScreen({ navigation }) {
+  s = createStyles();
   const { guideProfile, saveGuideProfile, reloadGuideData } = useApp();
 
   const [licencia, setLicencia] = useState('');
@@ -185,7 +186,7 @@ export default function GuideProfileScreen({ navigation }) {
                 style={s.input}
                 placeholder="Ej. 4"
                 value={experiencia}
-                onChangeText={setExperiencia}
+                onChangeText={(value) => setExperiencia(nonNegativeNumericInput(value, true))}
                 keyboardType="numeric"
                 placeholderTextColor="#9CA3AF"
               />
@@ -196,7 +197,7 @@ export default function GuideProfileScreen({ navigation }) {
                 style={s.input}
                 placeholder="Ej. 20"
                 value={tarifa}
-                onChangeText={setTarifa}
+                onChangeText={(value) => setTarifa(nonNegativeNumericInput(value))}
                 keyboardType="decimal-pad"
                 placeholderTextColor="#9CA3AF"
               />
@@ -337,8 +338,9 @@ export default function GuideProfileScreen({ navigation }) {
   );
 }
 
-const s = StyleSheet.create({
-  content: { padding: 16, paddingBottom: 40, backgroundColor: GUIDE_BG },
+let s;
+const createStyles = () => StyleSheet.create({
+  content: { padding: 16, paddingBottom: 40, backgroundColor: colors.bg },
   cardBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -360,7 +362,7 @@ const s = StyleSheet.create({
   badgeTitle: { fontSize: 14, fontWeight: '800', color: '#92400E' },
   badgeSub: { fontSize: 12, color: '#B45309', marginTop: 2 },
   sectionCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
@@ -371,7 +373,7 @@ const s = StyleSheet.create({
   helpText: { fontSize: 12, color: colors.muted, marginBottom: 10, lineHeight: 17 },
   label: { fontSize: 12, fontWeight: '700', color: colors.text, marginBottom: 5, marginTop: 8 },
   input: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
@@ -386,9 +388,9 @@ const s = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -415,4 +417,3 @@ const s = StyleSheet.create({
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   submitRow: { marginTop: 6 },
 });
-

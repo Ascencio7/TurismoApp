@@ -6,6 +6,7 @@ import { FAQ } from '../data/mock';
 import { colors } from '../theme';
 
 export default function SupportScreen() {
+  s = createStyles();
   const { tickets, addTicket } = useApp();
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
@@ -56,9 +57,10 @@ export default function SupportScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
+let s;
+const createStyles = () => StyleSheet.create({
+  card: { backgroundColor: colors.card, borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
   bold: { fontWeight: '700', color: colors.text },
   answer: { marginTop: 8, backgroundColor: colors.bg, padding: 8, borderRadius: 8, color: colors.text },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, marginBottom: 10, backgroundColor: '#fff' },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, marginBottom: 10, backgroundColor: colors.card },
 });

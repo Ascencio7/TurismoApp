@@ -14,6 +14,7 @@ import { colors } from '../theme';
 const OFF_ROUTE_M = 70; // si te alejas más que esto de la ruta, se recalcula
 
 export default function RouteScreen({ route: navRoute, navigation }) {
+  s = createStyles();
   const { destinations } = useApp();
   const dest = destinations.find((d) => d.id === navRoute.params.id);
   const goal = useMemo(() => (dest ? { lat: dest.lat, lon: dest.lon, name: dest.name } : null), [dest?.id]);
@@ -251,13 +252,14 @@ export default function RouteScreen({ route: navRoute, navigation }) {
   );
 }
 
-const s = StyleSheet.create({
+let s;
+const createStyles = () => StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   banner: { position: 'absolute', top: 12, left: 12, right: 12, backgroundColor: colors.primary, borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', elevation: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8 },
   bannerDist: { color: '#fff', fontSize: 24, fontWeight: '800' },
   bannerTxt: { color: '#fff', fontSize: 16, marginTop: 2 },
   voiceBtn: { padding: 8, marginLeft: 6 },
-  panel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: '#fff', borderRadius: 16, padding: 14, elevation: 6, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8 },
+  panel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: colors.card, borderRadius: 16, padding: 14, elevation: 6, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8 },
   row: { flexDirection: 'row', alignItems: 'center' },
   muted: { color: colors.muted, fontSize: 13 },
   error: { color: colors.danger, fontSize: 14 },

@@ -5,8 +5,10 @@ import { useApp } from '../context/AppContext';
 import { Btn, Stars, Section, Chip, destIcon } from '../components/UI';
 import { getWeather, hasCoords, weatherLabel } from '../services/api';
 import { colors } from '../theme';
+import { nonNegativeNumericInput } from '../utils/numericInput';
 
 const HERO_H = 260;
+const localDateValue = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 // Botón redondo con ícono y texto (acciones rápidas)
 const Action = ({ icon, label, onPress, active }) => (
@@ -19,6 +21,7 @@ const Action = ({ icon, label, onPress, active }) => (
 );
 
 export default function DestinationScreen({ route, navigation }) {
+  s = createStyles();
   const {
     user, destinations, favorites, events, tourServices, savedPlaces, savePlace, removeSavedPlaces,
     ratingOf, reviews, itineraries, addToDay, addItinerary, reserve,
@@ -35,7 +38,12 @@ export default function DestinationScreen({ route, navigation }) {
   const [saveModalVisible, setSaveModalVisible] = useState(false);
   const [collectionName, setCollectionName] = useState('Favoritos');
   const [customModalVisible, setCustomModalVisible] = useState(false);
-  const [customDate, setCustomDate] = useState(() => new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10));
+  const [customDate, setCustomDate] = useState(() => localDateValue(new Date(Date.now() + 86400000 * 2)));
+  const [datePickerVisible, setDatePickerVisible] = useState(false);
+  const [datePickerMonth, setDatePickerMonth] = useState(() => {
+    const date = new Date(Date.now() + 86400000 * 2);
+    return new Date(date.getFullYear(), date.getMonth(), 1);
+  });
   const [customPeople, setCustomPeople] = useState('2');
   const [customBudget, setCustomBudget] = useState('40');
   const [customDetails, setCustomDetails] = useState('');
@@ -100,17 +108,28 @@ export default function DestinationScreen({ route, navigation }) {
     }
   };
 
-  const removeFromSavedPlaces = async () => {
-    setSaving(true);
-    try {
-      await removeSavedPlaces(placeSaves.map((place) => place.id));
-      setSaveModalVisible(false);
-    } catch (error) {
-      Alert.alert('No se pudo quitar', error.message);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const removeFromSavedPlaces = () => Alert.alert(
+    'Quitar de colecciones',
+    `¿Quieres quitar ${dest.name} de todas tus colecciones?`,
+    [
+      { text: 'Conservar', style: 'cancel' },
+      {
+        text: 'Quitar de todas',
+        style: 'destructive',
+        onPress: async () => {
+          setSaving(true);
+          try {
+            await removeSavedPlaces(placeSaves.map((place) => place.id));
+            setSaveModalVisible(false);
+          } catch (error) {
+            Alert.alert('No se pudo quitar', error.message);
+          } finally {
+            setSaving(false);
+          }
+        },
+      },
+    ],
+  );
 
   const handleRequestCustomGuide = async () => {
     if (!user) {
@@ -122,12 +141,16 @@ export default function DestinationScreen({ route, navigation }) {
       Alert.alert('Dato requerido', 'Ingresa una cantidad de personas válida (mínimo 1).');
       return;
     }
-    const budget = Number(customBudget) || 0;
+    const budget = Number(customBudget);
+    if (!Number.isFinite(budget) || budget < 0) {
+      Alert.alert('Dato inválido', 'El presupuesto debe ser un número mayor o igual a cero.');
+      return;
+    }
     setSaving(true);
     try {
       await addCustomTourRequest({
         destinoId: dest.id,
-        fechaPropuesta: new Date(customDate || Date.now()).toISOString(),
+        fechaPropuesta: new Date(`${customDate}T12:00:00`).toISOString(),
         cantidadPersonas: Math.round(people),
         presupuestoOfrecido: budget,
         detallesRequerimiento: customDetails.trim(),
@@ -391,19 +414,82 @@ export default function DestinationScreen({ route, navigation }) {
 
       <Modal visible={customModalVisible} transparent animationType="slide" onRequestClose={() => setCustomModalVisible(false)}>
         <View style={s.overlay}>
-          <View style={s.sheet}>
+          <ScrollView style={[s.sheet, s.dateSheet]} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
             <Text style={s.h}>Solicitar Guía Personalizado</Text>
             <Text style={s.muted}>
               Envía los datos de tu viaje para que los guías turísticos de {dest.name} puedan revisar y aceptar tu solicitud.
             </Text>
 
             <Text style={s.modalLabel}>Fecha estimada de la visita:</Text>
-            <TextInput
-              style={s.modalField}
-              value={customDate}
-              onChangeText={setCustomDate}
-              placeholder="AAAA-MM-DD (ej. 2026-10-20)"
-            />
+            <TouchableOpacity
+              style={s.dateButton}
+              onPress={() => {
+                const date = new Date(`${customDate}T12:00:00`);
+                setDatePickerMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+                setDatePickerVisible((visible) => !visible);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Fecha estimada: ${new Date(`${customDate}T12:00:00`).toLocaleDateString('es-SV')}. Seleccionar fecha`}
+            >
+              <Text style={s.dateButtonText}>
+                {new Date(`${customDate}T12:00:00`).toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              </Text>
+              <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+            </TouchableOpacity>
+
+            {datePickerVisible && (() => {
+              const year = datePickerMonth.getFullYear();
+              const month = datePickerMonth.getMonth();
+              const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7;
+              const daysInMonth = new Date(year, month + 1, 0).getDate();
+              const weekdays = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+              return (
+                <View style={s.calendar}>
+                  <View style={s.calendarHeader}>
+                    <TouchableOpacity
+                      onPress={() => setDatePickerMonth(new Date(year, month - 1, 1))}
+                      accessibilityRole="button"
+                      accessibilityLabel="Mes anterior"
+                    >
+                      <Ionicons name="chevron-back" size={21} color={colors.primary} />
+                    </TouchableOpacity>
+                    <Text style={s.calendarMonth}>{datePickerMonth.toLocaleDateString('es-SV', { month: 'long', year: 'numeric' })}</Text>
+                    <TouchableOpacity
+                      onPress={() => setDatePickerMonth(new Date(year, month + 1, 1))}
+                      accessibilityRole="button"
+                      accessibilityLabel="Mes siguiente"
+                    >
+                      <Ionicons name="chevron-forward" size={21} color={colors.primary} />
+                    </TouchableOpacity>
+                  </View>
+                  <View style={s.calendarGrid}>
+                    {weekdays.map((weekday, index) => <Text key={`weekday-${index}`} style={s.calendarWeekday}>{weekday}</Text>)}
+                    {Array.from({ length: firstWeekday }, (_, index) => <View key={`empty-${index}`} style={s.calendarDay} />)}
+                    {Array.from({ length: daysInMonth }, (_, index) => {
+                      const day = index + 1;
+                      const value = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                      const selected = value === customDate;
+                      return (
+                        <TouchableOpacity
+                          key={value}
+                          style={[s.calendarDay, selected && s.calendarSelectedDay]}
+                          onPress={() => {
+                            setCustomDate(value);
+                            setDatePickerVisible(false);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${day} de ${datePickerMonth.toLocaleDateString('es-SV', { month: 'long' })} de ${year}`}
+                          accessibilityState={{ selected }}
+                        >
+                          <Text style={[s.calendarDayText, selected && s.calendarSelectedDayText]}>{day}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={s.calendarHint}>Selecciona el día de tu visita.</Text>
+                </View>
+              );
+            })()}
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
@@ -411,7 +497,7 @@ export default function DestinationScreen({ route, navigation }) {
                 <TextInput
                   style={s.modalField}
                   value={customPeople}
-                  onChangeText={setCustomPeople}
+                  onChangeText={(value) => setCustomPeople(nonNegativeNumericInput(value, true))}
                   keyboardType="numeric"
                   placeholder="Ej. 3"
                 />
@@ -421,7 +507,7 @@ export default function DestinationScreen({ route, navigation }) {
                 <TextInput
                   style={s.modalField}
                   value={customBudget}
-                  onChangeText={setCustomBudget}
+                  onChangeText={(value) => setCustomBudget(nonNegativeNumericInput(value))}
                   keyboardType="decimal-pad"
                   placeholder="Ej. 45"
                 />
@@ -449,21 +535,22 @@ export default function DestinationScreen({ route, navigation }) {
               style={{ marginTop: 8 }}
               onPress={() => setCustomModalVisible(false)}
             />
-          </View>
+          </ScrollView>
         </View>
       </Modal>
     </ScrollView>
   );
 }
 
-const s = StyleSheet.create({
+let s;
+const createStyles = () => StyleSheet.create({
   hero: { height: HERO_H, overflow: 'hidden' },
   heroIcon: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   heroShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 60, backgroundColor: 'rgba(0,0,0,.15)' },
   dots: { position: 'absolute', bottom: 40, alignSelf: 'center', flexDirection: 'row' },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,.55)', marginHorizontal: 3 },
-  dotOn: { backgroundColor: '#fff', width: 18 },
-  infoCard: { backgroundColor: '#fff', marginHorizontal: 16, marginTop: -28, borderRadius: 18, padding: 16, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  dotOn: { backgroundColor: colors.card, width: 18 },
+  infoCard: { backgroundColor: colors.card, marginHorizontal: 16, marginTop: -28, borderRadius: 18, padding: 16, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   name: { fontSize: 24, fontWeight: '800', color: colors.text },
   inline: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
   budget: { marginLeft: 'auto', backgroundColor: '#E6F4F5', color: colors.primary, fontWeight: '700', fontSize: 12, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden' },
@@ -476,15 +563,16 @@ const s = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 13 },
   bold: { fontWeight: '700', color: colors.text },
   price: { marginTop: 2, fontWeight: '800', color: colors.primary, fontSize: 15 },
-  box: { backgroundColor: '#fff', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.border },
+  box: { backgroundColor: colors.card, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.border },
   offer: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   eventCard: { marginBottom: 8 },
   eventBadge: { color: colors.primary, fontSize: 12, fontWeight: '700', marginTop: 6 },
   thumb: { width: 90, height: 70, borderRadius: 10, backgroundColor: colors.border },
   thumbX: { position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,.6)', borderRadius: 10, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, marginVertical: 10, backgroundColor: '#fff' },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, marginVertical: 10, backgroundColor: colors.card },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,.4)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#fff', padding: 18, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  sheet: { backgroundColor: colors.card, padding: 18, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  dateSheet: { maxHeight: '90%' },
   h: { fontSize: 18, fontWeight: '700', marginBottom: 10 },
   opt: { padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 10, marginBottom: 8 },
   customGuideBanner: {
@@ -502,7 +590,7 @@ const s = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -511,7 +599,7 @@ const s = StyleSheet.create({
   customGuideDesc: { fontSize: 11, color: '#166534', marginTop: 2, lineHeight: 15 },
   modalLabel: { fontSize: 12, fontWeight: '700', color: colors.text, marginTop: 10, marginBottom: 4 },
   modalField: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
@@ -520,4 +608,16 @@ const s = StyleSheet.create({
     fontSize: 13,
     color: colors.text,
   },
+  dateButton: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dateButtonText: { color: colors.text, fontSize: 13, fontWeight: '600', textTransform: 'capitalize' },
+  calendar: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 10, marginTop: 9 },
+  calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 5, paddingVertical: 4 },
+  calendarMonth: { color: colors.text, fontSize: 14, fontWeight: '800', textTransform: 'capitalize' },
+  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
+  calendarWeekday: { width: '14.2857%', textAlign: 'center', color: colors.muted, fontSize: 11, fontWeight: '700', paddingVertical: 7 },
+  calendarDay: { width: '14.2857%', height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
+  calendarDayText: { color: colors.text, fontSize: 13 },
+  calendarSelectedDay: { backgroundColor: colors.primary },
+  calendarSelectedDayText: { color: '#fff', fontWeight: '800' },
+  calendarHint: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: 7 },
 });

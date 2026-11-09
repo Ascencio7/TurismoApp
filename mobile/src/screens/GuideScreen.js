@@ -21,11 +21,11 @@ import {
   exportGuideToursReport,
 } from '../services/reportService';
 
-const GUIDE_PRIMARY = '#137547';
+const GUIDE_PRIMARY = colors.primary;
 const GUIDE_ACCENT = '#D97706';
-const GUIDE_BG = '#F4F7F5';
 
 export default function GuideScreen({ navigation }) {
+  s = createStyles();
   const insets = useSafeAreaInsets();
   const {
     user,
@@ -167,7 +167,11 @@ export default function GuideScreen({ navigation }) {
         </View>
 
         <View style={s.profileCardRow}>
-          <TouchableOpacity onPress={() => navigation.navigate('GuideProfile')}>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('GuideAccountProfile')}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir mi perfil de cuenta"
+          >
             {user?.photo ? (
               <Image source={{ uri: user.photo }} style={s.avatar} />
             ) : (
@@ -334,6 +338,21 @@ export default function GuideScreen({ navigation }) {
               </View>
               <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
             </TouchableOpacity>
+
+            <TouchableOpacity
+              style={s.menuTile}
+              onPress={() => navigation.navigate('GuideAccountProfile')}
+              activeOpacity={0.85}
+            >
+              <View style={[s.menuIconWrap, { backgroundColor: '#E0F2FE' }]}>
+                <Ionicons name="person" size={24} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.menuTitle}>Mi perfil de cuenta</Text>
+                <Text style={s.menuDesc}>Actualiza tu foto y administra la seguridad de tu cuenta</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
+            </TouchableOpacity>
           </View>
         </Section>
 
@@ -475,8 +494,9 @@ export default function GuideScreen({ navigation }) {
   );
 }
 
-const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: GUIDE_BG },
+let s;
+const createStyles = () => StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.bg },
   header: {
     backgroundColor: GUIDE_PRIMARY,
     paddingHorizontal: 16,
@@ -538,7 +558,7 @@ const s = StyleSheet.create({
     position: 'absolute',
     bottom: -2,
     right: -2,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 9,
   },
   guideName: { color: '#fff', fontSize: 20, fontWeight: '800' },
@@ -576,7 +596,7 @@ const s = StyleSheet.create({
   },
   metricCard: {
     width: '31.5%',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 14,
     padding: 10,
     borderWidth: 1,
@@ -602,7 +622,7 @@ const s = StyleSheet.create({
   menuTile: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 16,
     padding: 12,
     borderWidth: 1,
@@ -627,7 +647,7 @@ const s = StyleSheet.create({
   },
   counterBadgeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   emptyBox: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 14,
     padding: 20,
     alignItems: 'center',
@@ -646,7 +666,7 @@ const s = StyleSheet.create({
   },
   agendaQuickText: { color: GUIDE_PRIMARY, fontSize: 12, fontWeight: '700' },
   requestCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
@@ -675,10 +695,10 @@ const s = StyleSheet.create({
   detailText: { fontSize: 12, color: colors.text, fontWeight: '600' },
   requirementsText: {
     fontSize: 12,
-    color: '#4B5563',
+    color: colors.text,
     fontStyle: 'italic',
     marginTop: 6,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.card,
     padding: 7,
     borderRadius: 8,
   },
@@ -706,7 +726,7 @@ const s = StyleSheet.create({
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.border,
@@ -716,7 +736,7 @@ const s = StyleSheet.create({
   agendaItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 12,
     padding: 10,
     borderWidth: 1,

@@ -14,12 +14,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { colors } from '../theme';
 
-const GUIDE_PRIMARY = '#137547';
-const GUIDE_BG = '#F4F7F5';
+const GUIDE_PRIMARY = colors.primary;
 
 const STATUS_FILTERS = ['Todas', 'Pendiente', 'Aceptado', 'Completado', 'Rechazado'];
 
 export default function GuideRequestsScreen() {
+  s = createStyles();
   const {
     customTourRequests,
     updateCustomTourRequestStatus,
@@ -272,7 +272,7 @@ export default function GuideRequestsScreen() {
                         onPress={() => handleUpdateStatus(item, 'Rechazado')}
                         disabled={isProcessing}
                       >
-                        <Text style={[s.btnActionText, { color: '#6B7280' }]}>Cancelar</Text>
+                        <Text style={[s.btnActionText, { color: colors.muted }]}>Cancelar</Text>
                       </TouchableOpacity>
                     </>
                   )}
@@ -304,12 +304,13 @@ export default function GuideRequestsScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: GUIDE_BG },
+let s;
+const createStyles = () => StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.bg },
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     marginHorizontal: 16,
     marginTop: 12,
     marginBottom: 8,
@@ -324,7 +325,7 @@ const s = StyleSheet.create({
   filterRow: { marginBottom: 4 },
   filterList: { paddingHorizontal: 16, gap: 8, paddingVertical: 4 },
   filterChip: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 20,
@@ -339,7 +340,7 @@ const s = StyleSheet.create({
   filterChipTextActive: { color: '#fff' },
   content: { padding: 16, paddingBottom: 40 },
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
@@ -396,7 +397,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     gap: 16,
     marginTop: 10,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.card,
     padding: 9,
     borderRadius: 10,
   },
@@ -432,7 +433,7 @@ const s = StyleSheet.create({
   btnAccept: { backgroundColor: GUIDE_PRIMARY },
   btnReject: { backgroundColor: '#FEE2E2', borderWidth: 1, borderColor: '#FECACA' },
   btnComplete: { backgroundColor: '#4F46E5' },
-  btnCancelAccept: { backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: '#E5E7EB' },
+  btnCancelAccept: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   btnActionText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   finalizedNote: {
     flexDirection: 'row',
@@ -447,7 +448,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 60,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
@@ -462,4 +463,3 @@ const s = StyleSheet.create({
     lineHeight: 18,
   },
 });
-

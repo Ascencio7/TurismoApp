@@ -5,6 +5,7 @@ import { Btn } from '../components/UI';
 import { colors } from '../theme';
 
 export default function ForumScreen() {
+  s = createStyles();
   const { posts, addPost, updatePost, removePost, replyPost, user } = useApp();
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
@@ -96,8 +97,9 @@ export default function ForumScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
+let s;
+const createStyles = () => StyleSheet.create({
+  card: { backgroundColor: colors.card, borderRadius: 12, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
   bold: { fontWeight: '700', color: colors.text },
   muted: { color: colors.muted, fontSize: 13 },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10, marginVertical: 8, backgroundColor: colors.bg },

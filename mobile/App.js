@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import './src/utils/webAlert';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,19 +15,25 @@ const Tab = createBottomTabNavigator();
 const icons = { Explorar: 'compass', Mapa: 'map', Viajes: 'briefcase', Foro: 'chatbubbles', Alertas: 'notifications', 'Mis tours': 'walk', 'Panel Guía': 'ribbon', Perfil: 'person' };
 
 function Tabs({ navigation }) {
-  const { user, notifications } = useApp();
+  const { user, notifications, darkMode } = useApp();
   const unreadCount = notifications.filter((item) => !item.read).length;
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         title: route.name,
-        headerStyle: { backgroundColor: user?.role === 'guia' ? '#137547' : colors.primary },
+        headerStyle: { backgroundColor: colors.primary },
         headerTintColor: '#fff',
-        tabBarActiveTintColor: user?.role === 'guia' ? '#137547' : colors.primary,
+        tabBarActiveTintColor: colors.primary,
+        tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
+        tabBarInactiveTintColor: darkMode ? colors.muted : '#687782',
         tabBarIcon: ({ color, size }) => <Ionicons name={icons[route.name] || 'ellipse'} size={size} color={color} />,
       })}
     >
-      <Tab.Screen name="Explorar" getComponent={() => require('./src/screens/HomeScreen').default} />
+      <Tab.Screen
+        name="Explorar"
+        getComponent={() => require('./src/screens/HomeScreen').default}
+        options={{ headerShown: false }}
+      />
       <Tab.Screen name="Mapa" getComponent={() => require('./src/screens/MapScreen').default} />
       <Tab.Screen name="Viajes" getComponent={() => require('./src/screens/TripsScreen').default} />
       {user?.role === 'guia' && (
@@ -41,7 +47,7 @@ function Tabs({ navigation }) {
       <Tab.Screen
         name="Alertas"
         getComponent={() => require('./src/screens/NotificationsScreen').default}
-        options={{ tabBarBadge: unreadCount || undefined, tabBarBadgeStyle: { backgroundColor: colors.danger } }}
+        options={{ tabBarBadge: unreadCount || undefined, tabBarBadgeStyle: { backgroundColor: colors.danger, color: '#fff' } }}
       />
       <Tab.Screen name="Perfil" getComponent={() => require('./src/screens/ProfileScreen').default} />
     </Tab.Navigator>
@@ -57,13 +63,13 @@ function Root() {
   }, []);
   if (!ready || !minTime) {
   return (
-    <View style={{ flex: 1, backgroundColor: '#005F73', justifyContent: 'center', alignItems: 'center' }}>
+    <View style={{ flex: 1, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' }}>
       <Image
         source={require('./assets/images/logo3.png')}
         style={{ width: 200, height: 200 }}
         resizeMode="contain"
       />
-      <ActivityIndicator size="small" color="#005f73" style={{ marginTop: 16 }} />
+      <ActivityIndicator size="small" color="#fff" style={{ marginTop: 16 }} />
     </View>
   );
 }
@@ -105,7 +111,7 @@ function Root() {
             getComponent={() => require('./src/screens/GuideRequestsScreen').default}
             options={{
               title: 'Solicitudes de Tours',
-              headerStyle: { backgroundColor: '#137547' },
+              headerStyle: { backgroundColor: colors.primary },
               headerTintColor: '#fff',
             }}
           />
@@ -114,7 +120,7 @@ function Root() {
             getComponent={() => require('./src/screens/GuideAvailabilityScreen').default}
             options={{
               title: 'Agenda y Disponibilidad',
-              headerStyle: { backgroundColor: '#137547' },
+              headerStyle: { backgroundColor: colors.primary },
               headerTintColor: '#fff',
             }}
           />
@@ -123,7 +129,16 @@ function Root() {
             getComponent={() => require('./src/screens/GuideProfileScreen').default}
             options={{
               title: 'Perfil Profesional de Guía',
-              headerStyle: { backgroundColor: '#137547' },
+              headerStyle: { backgroundColor: colors.primary },
+              headerTintColor: '#fff',
+            }}
+          />
+          <Stack.Screen
+            name="GuideAccountProfile"
+            getComponent={() => require('./src/screens/ProfileScreen').default}
+            options={{
+              title: 'Mi perfil',
+              headerStyle: { backgroundColor: colors.primary },
               headerTintColor: '#fff',
             }}
           />
@@ -132,7 +147,7 @@ function Root() {
             getComponent={() => require('./src/screens/GuideToursScreen').default}
             options={{
               title: 'Mis Tours Ofrecidos',
-              headerStyle: { backgroundColor: '#137547' },
+              headerStyle: { backgroundColor: colors.primary },
               headerTintColor: '#fff',
             }}
           />
@@ -165,13 +180,33 @@ function Root() {
   );
 }
 
+function AppNavigation() {
+  const { darkMode } = useApp();
+  const baseTheme = darkMode ? DarkTheme : DefaultTheme;
+  const theme = {
+    ...baseTheme,
+    colors: {
+      ...baseTheme.colors,
+      primary: colors.primary,
+      background: colors.bg,
+      card: colors.card,
+      text: colors.text,
+      border: colors.border,
+      notification: colors.danger,
+    },
+  };
+  return (
+    <NavigationContainer theme={theme}>
+      <StatusBar style="light" />
+      <Root />
+    </NavigationContainer>
+  );
+}
+
 export default function App() {
   return (
     <AppProvider>
-      <NavigationContainer>
-        <StatusBar style="light" />
-        <Root />
-      </NavigationContainer>
+      <AppNavigation />
     </AppProvider>
   );
 }

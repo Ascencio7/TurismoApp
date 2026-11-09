@@ -12,6 +12,7 @@ import { colors } from '../theme';
 const formatKm = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`);
 
 export default function MapScreen({ navigation }) {
+  s = createStyles();
   const { destinations } = useApp();
   const points = useMemo(() => destinations.filter(hasCoords), [destinations]);
   const [me, setMe] = useState(null);
@@ -75,9 +76,10 @@ export default function MapScreen({ navigation }) {
   );
 }
 
-const s = StyleSheet.create({
-  panel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: '#fff', borderRadius: 14, padding: 12, elevation: 4, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6 },
-  banner: { position: 'absolute', top: 12, left: 12, right: 12, backgroundColor: '#fff', borderRadius: 10, padding: 10, elevation: 3 },
+let s;
+const createStyles = () => StyleSheet.create({
+  panel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: colors.card, borderRadius: 14, padding: 12, elevation: 4, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6 },
+  banner: { position: 'absolute', top: 12, left: 12, right: 12, backgroundColor: colors.card, borderRadius: 10, padding: 10, elevation: 3 },
   item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.border },
   link: { color: colors.primary, fontWeight: '700', paddingLeft: 10 },
 });

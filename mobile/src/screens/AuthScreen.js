@@ -9,7 +9,6 @@ import {
   ScrollView,
   ActivityIndicator,
   TouchableOpacity,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons'; // Si usas CLI puro: import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -17,6 +16,7 @@ import { useApp } from '../context/AppContext';
 import { colors } from '../theme';
 
 export default function AuthScreen() {
+  s = createStyles();
   const { login, register } = useApp();
   const [mode, setMode] = useState('login');
 
@@ -91,7 +91,6 @@ export default function AuthScreen() {
 
 return (
     <SafeAreaView style={s.safeArea}>
-      {/* Círculos decorativos grandes en las esquinas */}
       <View style={s.topRightCircle} pointerEvents="none" />
       <View style={s.bottomLeftCircle} pointerEvents="none" />
 
@@ -104,23 +103,32 @@ return (
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
-            {mode === 'login' && (
-              <View style={s.header}>
-                <View style={s.iconBadge}>
-                  <Image
-                    source={require('../../assets/images/logo3.png')}
-                    style={s.headerImage}
-                    resizeMode="contain"
-                  />
-                </View>
-              </View>
-          )}
+          <View style={s.hero}>
+            <Text style={s.brand}>Explora</Text>
+            <View style={s.heroCopy}>
+              <Text style={s.heroEyebrow}>
+                {mode === 'login' ? 'QUÉ BUENO TENERTE DE VUELTA' : 'COMIENZA TU AVENTURA'}
+              </Text>
+              <Text style={s.heroTitle}>
+                {mode === 'login' ? 'Explora nuevos caminos.' : 'Tu próxima aventura empieza aquí.'}
+              </Text>
+              <Text style={s.heroSubtitle}>
+                {mode === 'login'
+                  ? 'Inicia sesión y encuentra tu próximo lugar favorito.'
+                  : 'Regístrate y descubre experiencias que recordarás.'}
+              </Text>
+            </View>
+            <View style={s.heroDecoration} pointerEvents="none">
+              <Ionicons name="compass-outline" size={76} color="rgba(255,255,255,0.12)" />
+            </View>
+          </View>
 
-          {/* Form Card */}
           <View style={s.card}>
             <Text style={s.title}>
-              {mode === 'login' ? '¡Hola de nuevo!' : 'Crear Cuenta'}
+              {mode === 'login' ? 'Inicia sesión' : 'Crea tu cuenta'}
+            </Text>
+            <Text style={s.cardSubtitle}>
+              {mode === 'login' ? 'Ingresa tus datos para continuar' : 'Completa tus datos para registrarte'}
             </Text>
 
             {/* Input Nombre */}
@@ -144,7 +152,7 @@ return (
 
             {/* Input Correo */}
           <View style={s.fieldGroup}>
-            {mode === 'register' && <Text style={s.label}>Correo electrónico</Text>}
+            <Text style={s.label}>Correo electrónico</Text>
             <View style={s.inputWrapper}>
               <Ionicons name="mail-outline" size={22} color="#8E8E93" style={s.inputIcon} />
               <TextInput
@@ -162,7 +170,7 @@ return (
 
           {/* Input Contraseña */}
           <View style={s.fieldGroup}>
-            {mode === 'register' && <Text style={s.label}>Contraseña</Text>}
+            <Text style={s.label}>Contraseña</Text>
             <View style={s.inputWrapper}>
               <Ionicons name="lock-closed-outline" size={22} color="#8E8E93" style={s.inputIcon} />
               <TextInput
@@ -192,43 +200,46 @@ return (
             {/* Campos adicionales de Registro */}
             {mode === 'register' && (
               <>
-                <Text style={s.label}>Tipo de usuario</Text>
+                <Text style={s.label}>¿Cómo usarás Explora?</Text>
                 <View style={s.row}>
                   {[
-                    { id: 'usuario', label: 'Turista', icon: 'person-outline' },
-                    { id: 'guia', label: 'Guía', icon: 'flag-outline' }
+                    { id: 'usuario', label: 'Turista', icon: 'airplane-outline' },
+                    { id: 'guia', label: 'Guía', icon: 'compass-outline' }
                   ].map((item) => (
                     <TouchableOpacity
                       key={item.id}
-                      style={[s.chip, rol === item.id && s.chipActive]}
+                      style={[s.roleCard, rol === item.id && s.roleCardActive]}
                       onPress={() => setRol(item.id)}
                     >
-                      <Ionicons
-                        name={item.icon}
-                        size={16}
-                        color={rol === item.id ? '#FFFFFF' : '#4A5568'}
-                      />
-                      <Text style={[s.chipText, rol === item.id && s.chipTextActive]}>
-                        {item.label}
+                      <View style={[s.roleIcon, rol === item.id && s.roleIconActive]}>
+                        <Ionicons name={item.icon} size={19} color={rol === item.id ? '#fff' : colors.primary} />
+                      </View>
+                      <Text style={s.roleTitle}>{item.label}</Text>
+                      <Text style={s.roleDescription}>
+                        {item.id === 'guia' ? 'Ofrece experiencias' : 'Explora destinos'}
                       </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
 
-                <Text style={s.label}>Presupuesto preferido</Text>
-                <View style={s.row}>
-                  {['Económico', 'Moderado', 'Lujo'].map((p) => (
-                    <TouchableOpacity
-                      key={p}
-                      style={[s.chip, presupuesto === p && s.chipActive]}
-                      onPress={() => setPresupuesto(p)}
-                    >
-                      <Text style={[s.chipText, presupuesto === p && s.chipTextActive]}>
-                        {p}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                {rol === 'usuario' && (
+                  <>
+                    <Text style={s.label}>Presupuesto preferido</Text>
+                    <View style={s.row}>
+                      {['Económico', 'Moderado', 'Lujo'].map((p) => (
+                        <TouchableOpacity
+                          key={p}
+                          style={[s.chip, presupuesto === p && s.chipActive]}
+                          onPress={() => setPresupuesto(p)}
+                        >
+                          <Text style={[s.chipText, presupuesto === p && s.chipTextActive]}>
+                            {p}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                )}
               </>
             )}
 
@@ -262,122 +273,73 @@ return (
   );
 }
 
-const s = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#005F73',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  // Círculo decorativo minimalista superior derecho
+let s;
+const createStyles = () => StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: colors.bg, position: 'relative', overflow: 'hidden' },
   topRightCircle: {
     position: 'absolute',
-    top: -50,
-    right: -50,
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)', 
-  },
-  // Círculo decorativo minimalista inferior izquierdo
-  bottomLeftCircle: {
-    position: 'absolute',
-    bottom: -60,
-    left: -60,
+    top: -90,
+    right: -65,
     width: 220,
     height: 220,
     borderRadius: 110,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)', 
+    backgroundColor: '#E4F1F1',
   },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 24,
-    zIndex: 2,
+  bottomLeftCircle: {
+    position: 'absolute',
+    bottom: -100,
+    left: -80,
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    backgroundColor: '#EAF2F1',
   },
-  header: {
-    alignItems: 'center',
-    marginBottom: 20
+  scrollContent: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 22 },
+  hero: {
+    minHeight: 236,
+    backgroundColor: colors.primary,
+    borderRadius: 26,
+    padding: 20,
+    marginBottom: -26,
+    overflow: 'hidden',
   },
-  iconBadge: {
-      width: 100,
-      height: 100,
-      justifyContent: 'center',
-      alignItems: 'center',
-      marginBottom: 4,
-    },
-    headerImage: {
-      width: 220,   
-      height: 220,
-      resizeMode: 'contain',
-    },
-  brand: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: 0.3
-  },
-  tag: {
-    fontSize: 15,
-    color: '#E0F2FE',
-    marginTop: 2
-  },
+  brand: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
+  heroCopy: { marginTop: 16, maxWidth: '88%' },
+  heroEyebrow: { fontSize: 10, fontWeight: '800', color: '#BDE4E3', letterSpacing: 1.1 },
+  heroTitle: { fontSize: 24, lineHeight: 30, fontWeight: '800', color: '#fff', marginTop: 5 },
+  heroSubtitle: { color: '#E5F4F4', fontSize: 13, lineHeight: 19, marginTop: 5 },
+  heroDecoration: { position: 'absolute', right: 12, bottom: 12 },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.card,
     borderRadius: 24,
-    padding: 24,
-    shadowColor: '#000',
+    padding: 22,
+    paddingTop: 34,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: '#173B3D',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 8
+    shadowOpacity: 0.1,
+    shadowRadius: 18,
+    elevation: 6,
   },
-  title: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#1E293B',
-    marginBottom: 18,
-    textAlign: 'center'
-  },
-  fieldGroup: {
-    marginBottom: 14
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 6
-  },
-inputWrapper: {
+  title: { fontSize: 22, fontWeight: '800', color: colors.text },
+  cardSubtitle: { color: colors.muted, fontSize: 13, marginTop: 4, marginBottom: 18 },
+  fieldGroup: { marginBottom: 14 },
+  label: { fontSize: 13, fontWeight: '700', color: colors.text, marginBottom: 7 },
+  inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eeeeee', // Gris claro suave de fondo
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: '#eeeeee',
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    height: 56,
+    borderColor: colors.border,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    height: 52,
   },
-  inputIcon: {
-    marginRight: 12,
-    color: '#005F73',
-  },
-  input: {
-    flex: 1,
-    fontSize: 15,
-    color: '#817e7e', // Letra del mismo color que el fondo principal (#005F73)
-    height: '100%',
-    fontWeight: '500',
-  },
-  eyeBtn: {
-    paddingLeft: 8
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 14
-  },
+  inputIcon: { marginRight: 10, color: colors.primary },
+  input: { flex: 1, fontSize: 15, color: colors.text, height: '100%', fontWeight: '500' },
+  eyeBtn: { paddingLeft: 8 },
+  row: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   chip: {
     flex: 1,
     flexDirection: 'row',
@@ -386,52 +348,46 @@ inputWrapper: {
     gap: 6,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
-    backgroundColor: '#F8FAFC'
-  },
-  chipActive: {
-    backgroundColor: '#005F73',
-    borderColor: '#005F73'
-  },
-  chipText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#475569'
-  },
-  chipTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600'
-  },
-  errorText: {
-    color: '#E11D48',
-    fontSize: 13,
-    textAlign: 'center',
-    marginBottom: 12,
-    fontWeight: '500'
-  },
-  primaryBtn: {
-    backgroundColor: '#005F73',
+    borderColor: colors.border,
     borderRadius: 12,
-    paddingVertical: 14,
+    backgroundColor: colors.card,
+  },
+  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  chipTextActive: { color: '#fff', fontWeight: '700' },
+  roleCard: {
+    flex: 1,
     alignItems: 'center',
-    marginTop: 6
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    marginBottom: 14,
   },
-  primaryBtnText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700'
+  roleCardActive: { borderColor: colors.primary, backgroundColor: '#EFF8F7' },
+  roleIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E5F2F1',
+    marginBottom: 6,
   },
-  switchBtn: {
-    marginTop: 16,
-    alignItems: 'center'
+  roleIconActive: { backgroundColor: colors.primary },
+  roleTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
+  roleDescription: { fontSize: 10, color: colors.muted, marginTop: 2 },
+  errorText: { color: colors.danger, fontSize: 13, textAlign: 'center', marginBottom: 12, fontWeight: '600' },
+  primaryBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingVertical: 15,
+    alignItems: 'center',
+    marginTop: 4,
   },
-  switchText: {
-    color: '#64748B',
-    fontSize: 14
-  },
-  switchBold: {
-    color: '#005F73',
-    fontWeight: '700'
-  }
+  primaryBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  switchBtn: { marginTop: 18, alignItems: 'center', paddingVertical: 4 },
+  switchText: { color: colors.muted, fontSize: 13 },
+  switchBold: { color: colors.primary, fontWeight: '800' },
 });

@@ -6,6 +6,7 @@ import { colors } from '../theme';
 import { exportItineraryReport } from '../services/reportService';
 
 export default function ItineraryScreen({ route, navigation }) {
+  s = createStyles();
   const { itineraries, destinations, addDay, addToDay, removeFromDay, user } = useApp();
   const it = itineraries.find((i) => i.id === route.params.id);
   const [pick, setPick] = useState(null); // índice del día donde se agrega
@@ -38,6 +39,18 @@ export default function ItineraryScreen({ route, navigation }) {
       Alert.alert('No se generó el reporte', error.message || 'No se pudo descargar el reporte del itinerario.');
     }
   };
+  const confirmRemoveDestination = (dayIndex, destinationIndex, destinationName) => Alert.alert(
+    'Quitar destino',
+    `¿Quieres quitar ${destinationName} de este día?`,
+    [
+      { text: 'Conservar', style: 'cancel' },
+      {
+        text: 'Quitar',
+        style: 'destructive',
+        onPress: () => saveChange(() => removeFromDay(it.id, dayIndex, destinationIndex)),
+      },
+    ],
+  );
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
@@ -59,7 +72,12 @@ export default function ItineraryScreen({ route, navigation }) {
                     <Text style={s.muted}>Destino no disponible (eliminado o sin conexión)</Text>
                   )}
                 </View>
-                <Text style={{ color: colors.danger }} onPress={() => saveChange(() => removeFromDay(it.id, n, idx))}>Quitar</Text>
+                <Text
+                  style={{ color: colors.danger }}
+                  onPress={() => confirmRemoveDestination(n, idx, d?.name || 'este destino')}
+                >
+                  Quitar
+                </Text>
               </View>
             );
           })}
@@ -97,13 +115,14 @@ export default function ItineraryScreen({ route, navigation }) {
   );
 }
 
-const s = StyleSheet.create({
-  day: { backgroundColor: '#fff', borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
+let s;
+const createStyles = () => StyleSheet.create({
+  day: { backgroundColor: colors.card, borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
   h: { fontSize: 17, fontWeight: '700', marginBottom: 8, color: colors.text },
   item: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: 1, borderColor: colors.border },
   bold: { fontWeight: '700', color: colors.text },
   muted: { color: colors.muted, fontSize: 13 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,.4)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#fff', padding: 18, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  sheet: { backgroundColor: colors.card, padding: 18, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
   opt: { padding: 12, borderBottomWidth: 1, borderColor: colors.border },
 });

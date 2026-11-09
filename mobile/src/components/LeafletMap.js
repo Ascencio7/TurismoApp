@@ -5,16 +5,18 @@ import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { buildMapHtml } from './leafletHtml';
 import { Btn } from './UI';
+import { useApp } from '../context/AppContext';
 import { colors } from '../theme';
 
 export default function LeafletMap({ points = [], me, route, dest, selection, view = 'all', refitKey, onSelect, onCoordinateSelect, style }) {
+  const { darkMode } = useApp();
   const ref = useRef(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   // El HTML solo se reconstruye si cambian los destinos (no con cada movimiento del GPS)
   const pointsKey = points.map((p) => `${p.id}:${p.lat}:${p.lon}`).join('|');
-  const html = useMemo(() => buildMapHtml(points, 'native'), [pointsKey]);
+  const html = useMemo(() => buildMapHtml(points, 'native'), [pointsKey, darkMode]);
 
   useEffect(() => { setReady(false); }, [html, reloadKey]);
 
@@ -35,7 +37,7 @@ export default function LeafletMap({ points = [], me, route, dest, selection, vi
 
   if (failed) {
     return (
-      <View style={[s.center, style]}>
+      <View style={[s.center, { backgroundColor: colors.bg }, style]}>
         <Text style={{ color: colors.muted, textAlign: 'center' }}>No se pudo cargar el mapa. Revisa tu conexión a internet.</Text>
         <Btn title="Reintentar" kind="ghost" style={{ marginTop: 12 }} onPress={() => { setFailed(false); setReloadKey((k) => k + 1); }} />
       </View>
@@ -51,13 +53,13 @@ export default function LeafletMap({ points = [], me, route, dest, selection, vi
       onMessage={onMessage}
       onError={() => setFailed(true)}
       startInLoadingState
-      renderLoading={() => <View style={s.center}><ActivityIndicator size="large" color={colors.primary} /></View>}
+      renderLoading={() => <View style={[s.center, { backgroundColor: colors.bg }]}><ActivityIndicator size="large" color={colors.primary} /></View>}
       javaScriptEnabled
       domStorageEnabled
       forceDarkOn={false}
       mixedContentMode="always"
       setSupportMultipleWindows={false}
-      style={[{ flex: 1, backgroundColor: '#e8eef0' }, style]}
+      style={[{ flex: 1, backgroundColor: colors.bg }, style]}
     />
   );
 }

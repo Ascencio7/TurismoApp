@@ -15,8 +15,10 @@ export function buildMapHtml(points, send = 'web') {
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>${LEAFLET_CSS}</style>
 <style>
-html,body,#m{height:100%;margin:0;background:#e8eef0;font-family:sans-serif;color-scheme:light}
-#msg{display:none;position:absolute;top:12px;left:12px;right:12px;z-index:1000;background:#fff;border-radius:10px;padding:10px;font-size:14px;color:#8A4B00;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+html,body,#m{height:100%;margin:0;background:${colors.bg};font-family:sans-serif;color-scheme:light}
+#msg{display:none;position:absolute;top:12px;left:12px;right:12px;z-index:1000;background:${colors.card};border-radius:10px;padding:10px;font-size:14px;color:${colors.text};box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:${colors.card};color:${colors.text}}
+.leaflet-popup-content{color:${colors.text}}
 .pin{width:18px;height:18px;border-radius:50%;background:${colors.primary};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .goal{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${colors.danger};border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.4)}
 .me{width:20px;height:20px;border-radius:50%;background:#1d4ed8;border:4px solid #fff;box-shadow:0 0 0 6px rgba(29,78,216,.25)}

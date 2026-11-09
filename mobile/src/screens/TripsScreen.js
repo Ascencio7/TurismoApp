@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { View, Text, ScrollView, TextInput, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { Btn, ReportCard, Section } from '../components/UI';
 import { colors } from '../theme';
 import { exportItinerariesReport, exportReservationsReport } from '../services/reportService';
 
 export default function TripsScreen({ navigation }) {
+  s = createStyles();
   const { itineraries, addItinerary, removeItinerary, reservations, cancelReservation, destinations, user } = useApp();
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
@@ -24,6 +26,42 @@ export default function TripsScreen({ navigation }) {
     }
   };
   const total = reservations.reduce((s, r) => s + r.price, 0);
+  const confirmRemoveItinerary = (itinerary) => Alert.alert(
+    'Eliminar itinerario',
+    `¿Quieres eliminar “${itinerary.name}”? Esta acción no se puede deshacer.`,
+    [
+      { text: 'Conservar', style: 'cancel' },
+      {
+        text: 'Eliminar',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await removeItinerary(itinerary.id);
+          } catch (error) {
+            Alert.alert('No se eliminó el itinerario', error.message);
+          }
+        },
+      },
+    ],
+  );
+  const confirmCancelReservation = (reservation) => Alert.alert(
+    'Cancelar reserva',
+    `¿Quieres cancelar “${reservation.name}”?`,
+    [
+      { text: 'Conservar reserva', style: 'cancel' },
+      {
+        text: 'Cancelar reserva',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await cancelReservation(reservation.id);
+          } catch (error) {
+            Alert.alert('No se canceló la reserva', error.message);
+          }
+        },
+      },
+    ],
+  );
   const downloadReservations = async (format) => {
     try {
       await exportReservationsReport({
@@ -50,49 +88,101 @@ export default function TripsScreen({ navigation }) {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 14 }} keyboardShouldPersistTaps="handled">
-      <View style={s.row}>
-        <TextInput style={s.input} placeholder="Nombre del nuevo itinerario" value={name} onChangeText={setName} />
-        <Btn title={saving ? 'Guardando…' : 'Crear'} onPress={create} disabled={saving} />
+    <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <View style={s.hero}>
+        <View style={s.heroIcon}><Ionicons name="map" size={23} color={colors.primary} /></View>
+        <Text style={s.heroEyebrow}>TUS PLANES DE VIAJE</Text>
+        <Text style={s.heroTitle}>Cada viaje empieza con una idea.</Text>
+        <Text style={s.heroSubtitle}>Organiza itinerarios y mantén tus reservas en un solo lugar.</Text>
+        <View style={s.statsRow}>
+          <View style={s.stat}>
+            <Text style={s.statValue}>{itineraries.length}</Text>
+            <Text style={s.statLabel}>itinerarios</Text>
+          </View>
+          <View style={s.statDivider} />
+          <View style={s.stat}>
+            <Text style={s.statValue}>{reservations.length}</Text>
+            <Text style={s.statLabel}>reservas</Text>
+          </View>
+          <View style={s.statDivider} />
+          <View style={s.stat}>
+            <Text style={s.statValue}>${total}</Text>
+            <Text style={s.statLabel}>en reservas</Text>
+          </View>
+        </View>
       </View>
 
-      <Section title="🗺️ Mis itinerarios">
-        {itineraries.length === 0 && <Text style={s.muted}>Aún no tienes itinerarios. Crea uno arriba.</Text>}
+      <View style={s.createCard}>
+        <View style={s.sectionHeading}>
+          <View style={s.sectionIcon}><Ionicons name="add" size={20} color={colors.primary} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.cardTitle}>Crea un itinerario</Text>
+            <Text style={s.cardHint}>Ponle un nombre para empezar a planear.</Text>
+          </View>
+        </View>
+        <TextInput
+          style={s.input}
+          placeholder="Ej. Fin de semana en la costa"
+          placeholderTextColor={colors.muted}
+          value={name}
+          onChangeText={setName}
+          editable={!saving}
+        />
+        <Btn title={saving ? 'Guardando…' : 'Crear itinerario'} onPress={create} disabled={saving || !name.trim()} />
+      </View>
+
+      <Section title="Mis itinerarios">
+        {itineraries.length === 0 && (
+          <View style={s.emptyCard}>
+            <Ionicons name="map-outline" size={30} color={colors.primary} />
+            <Text style={s.emptyTitle}>Aún no tienes itinerarios</Text>
+            <Text style={s.muted}>Crea uno y agrega los destinos que quieras visitar.</Text>
+          </View>
+        )}
         {itineraries.map((it) => (
-          <TouchableOpacity key={it.id} style={s.card} onPress={() => navigation.navigate('Itinerario', { id: it.id })}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.bold}>{it.name}</Text>
-              <Text style={s.muted}>{it.days.length} día(s) · {it.days.flat().length} destino(s)</Text>
-            </View>
-            <Text style={{ color: colors.danger }} onPress={() => Alert.alert('Eliminar', `¿Eliminar "${it.name}"?`, [{ text: 'No' }, { text: 'Sí', style: 'destructive', onPress: async () => {
-              try {
-                await removeItinerary(it.id);
-              } catch (error) {
-                Alert.alert('No se eliminó', error.message);
-              }
-            } }])}>Eliminar</Text>
-          </TouchableOpacity>
+          <View key={it.id} style={s.card}>
+            <TouchableOpacity style={s.cardMain} onPress={() => navigation.navigate('Itinerario', { id: it.id })}>
+              <View style={s.itemIcon}><Ionicons name="map-outline" size={20} color={colors.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.bold}>{it.name}</Text>
+                <Text style={s.muted}>{it.days.length} días · {it.days.flat().length} destinos</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={19} color={colors.muted} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.deleteButton}
+              onPress={() => confirmRemoveItinerary(it)}
+              accessibilityRole="button"
+              accessibilityLabel={`Eliminar itinerario ${it.name}`}
+            >
+              <Ionicons name="trash-outline" size={18} color={colors.danger} />
+            </TouchableOpacity>
+          </View>
         ))}
       </Section>
 
-      <Section title="🎫 Mis reservas">
-        {reservations.length === 0 && <Text style={s.muted}>No tienes reservas.</Text>}
+      <Section title="Mis reservas">
+        {reservations.length === 0 && (
+          <View style={s.emptyCard}>
+            <Ionicons name="ticket-outline" size={30} color={colors.primary} />
+            <Text style={s.emptyTitle}>Tus reservas aparecerán aquí</Text>
+            <Text style={s.muted}>Cuando reserves una experiencia, podrás consultarla en esta sección.</Text>
+          </View>
+        )}
         {reservations.map((r) => (
           <View key={r.id} style={s.card}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.bold}>{r.name}</Text>
-              <Text style={s.muted}>{r.kind} · {destinations.find((d) => d.id === r.destId)?.name} · ${r.price}</Text>
+            <View style={s.cardMain}>
+              <View style={[s.itemIcon, s.reservationIcon]}><Ionicons name="ticket-outline" size={20} color={colors.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.bold}>{r.name}</Text>
+                <Text style={s.muted}>{r.kind} · {destinations.find((d) => d.id === r.destId)?.name || 'Destino'} · ${r.price}</Text>
+              </View>
+              <TouchableOpacity style={s.deleteButton} onPress={() => confirmCancelReservation(r)}>
+                <Ionicons name="close-circle-outline" size={20} color={colors.danger} />
+              </TouchableOpacity>
             </View>
-            <Text style={{ color: colors.danger }} onPress={async () => {
-              try {
-                await cancelReservation(r.id);
-              } catch (error) {
-                Alert.alert('No se canceló', error.message);
-              }
-            }}>Cancelar</Text>
           </View>
         ))}
-        {reservations.length > 0 && <Text style={[s.bold, { textAlign: 'right', marginBottom: 8 }]}>Total: ${total}</Text>}
       </Section>
       {user?.role === 'usuario' && (
         <Section title="📄 Mis reportes de viaje">
@@ -116,10 +206,33 @@ export default function TripsScreen({ navigation }) {
   );
 }
 
-const s = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 8 },
-  input: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12 },
-  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
-  bold: { fontWeight: '700', color: colors.text },
-  muted: { color: colors.muted, fontSize: 13 },
+let s;
+const createStyles = () => StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 16, paddingBottom: 32 },
+  hero: { backgroundColor: colors.primary, borderRadius: 24, padding: 19, marginBottom: 18 },
+  heroIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  heroEyebrow: { color: '#BDE4E0', fontSize: 10, letterSpacing: 1.1, fontWeight: '800' },
+  heroTitle: { color: '#fff', fontSize: 22, lineHeight: 28, fontWeight: '800', marginTop: 5 },
+  heroSubtitle: { color: '#E1F2EF', fontSize: 12, lineHeight: 18, marginTop: 5 },
+  statsRow: { flexDirection: 'row', alignItems: 'center', marginTop: 17, paddingTop: 13, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.22)' },
+  stat: { flex: 1, alignItems: 'center' },
+  statValue: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  statLabel: { color: '#D5EEEE', fontSize: 10, marginTop: 2 },
+  statDivider: { width: 1, height: 29, backgroundColor: 'rgba(255,255,255,0.24)' },
+  createCard: { backgroundColor: colors.card, borderRadius: 18, padding: 15, borderWidth: 1, borderColor: colors.border, marginBottom: 4 },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  sectionIcon: { width: 39, height: 39, borderRadius: 13, backgroundColor: '#E8F4F2', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  cardTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
+  cardHint: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  input: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 13, paddingHorizontal: 13, paddingVertical: 12, color: colors.text, marginBottom: 10 },
+  card: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: 16, padding: 10, marginBottom: 9, borderWidth: 1, borderColor: colors.border },
+  cardMain: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 48 },
+  itemIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#E8F4F2', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
+  reservationIcon: { backgroundColor: '#FFF3E7' },
+  deleteButton: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFF1F1', alignItems: 'center', justifyContent: 'center', marginLeft: 7 },
+  bold: { fontWeight: '800', color: colors.text, fontSize: 14 },
+  muted: { color: colors.muted, fontSize: 12, marginTop: 3 },
+  emptyCard: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, alignItems: 'center', padding: 22, marginBottom: 8 },
+  emptyTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: 8, marginBottom: 2 },
 });

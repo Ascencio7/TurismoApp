@@ -10,6 +10,7 @@ import { useApp } from '../context/AppContext';
 import LeafletMap from '../components/LeafletMap';
 import { colors } from '../theme';
 import { exportResourceData, RESOURCE_TITLES } from '../services/reportService';
+import { nonNegativeNumericInput } from '../utils/numericInput';
 const SCREEN_W = Dimensions.get('window').width;
 
 const RESOURCES = [
@@ -184,7 +185,7 @@ const FIELD_DEFS = {
     { key: 'destinoId', label: 'Destino solicitado', selectDestinations: true, required: true },
     { key: 'detallesRequerimiento', label: 'Detalles del requerimiento', multiline: true },
     { key: 'fechaPropuesta', label: 'Fecha propuesta', date: true, required: true },
-    { key: 'cantidadPersonas', label: 'Cantidad de personas', number: true, required: true },
+    { key: 'cantidadPersonas', label: 'Cantidad de personas', number: true, integer: true, required: true },
     { key: 'presupuestoOfrecido', label: 'Presupuesto ofrecido ($)', number: true },
     { key: 'estado', label: 'Estado', select: ['Pendiente', 'Aceptado', 'Rechazado', 'Completado'] },
   ],
@@ -201,7 +202,7 @@ const FIELD_DEFS = {
     { key: 'idiomas', label: 'Idiomas', commaList: true, placeholder: 'Español, Inglés' },
     { key: 'departamentosCobertura', label: 'Departamentos de cobertura', commaList: true, placeholder: 'Santa Ana, La Libertad, Sonsonate' },
     { key: 'tarifaPorHora', label: 'Tarifa base por hora ($)', number: true },
-    { key: 'experienciaAnos', label: 'Años de experiencia', number: true },
+    { key: 'experienciaAnos', label: 'Años de experiencia', number: true, integer: true },
     { key: 'disponible', label: '¿Aceptando clientes?', boolean: true },
   ],
   notifications: [
@@ -289,11 +290,15 @@ const toPayload = (resource, form, original) => {
     if (field.commaList) {
       result[field.key] = String(raw).split(',').map((value) => value.trim()).filter(Boolean);
     } else if (field.number) {
-      if (raw !== '') {
-        const parsed = Number(raw);
-        if (!Number.isFinite(parsed)) throw new Error(`${field.label} debe ser un número.`);
-        result[field.key] = parsed;
+      if (raw === '') {
+        if (field.required) throw new Error(`${field.label} es obligatorio.`);
+        continue;
       }
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed) || parsed < 0 || (field.integer && !Number.isInteger(parsed))) {
+        throw new Error(`${field.label} debe ser ${field.integer ? 'un número entero mayor o igual a cero' : 'un número mayor o igual a cero'}.`);
+      }
+      result[field.key] = parsed;
     } else if (raw !== '' || field.required || field.select) {
       result[field.key] = field.number && raw !== '' ? Number(raw) : raw;
     }
@@ -344,6 +349,7 @@ function recordName(record, resource) {
 }
 
 export default function AdminScreen({ navigation, initialResource = null }) {
+  s = createStyles();
   const { user, logout, uploadProfilePhoto } = useApp();
   const insets = useSafeAreaInsets();
   const isDashboard = !initialResource;
@@ -897,9 +903,21 @@ const renderPhotoItem = (uri, onRemove) => {
                   <Ionicons name="create-outline" size={18} color={colors.primary} />
                   <Text style={s.actionText}>Editar</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.actionButton} onPress={() => deleteRecord(record)}>
-                  <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                  <Text style={[s.actionText, { color: colors.danger }]}>
+                <TouchableOpacity
+                  style={s.actionButton}
+                  onPress={() => deleteRecord(record)}
+                  disabled={resource === 'users' && String(record._id) === String(user?.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={resource === 'users' && String(record._id) === String(user?.id)
+                    ? 'No puedes eliminar tu propia cuenta'
+                    : `Eliminar ${recordName(record, resource)}`}
+                >
+                  <Ionicons
+                    name={resource === 'users' && String(record._id) === String(user?.id) ? 'shield-checkmark-outline' : 'trash-outline'}
+                    size={18}
+                    color={resource === 'users' && String(record._id) === String(user?.id) ? colors.muted : colors.danger}
+                  />
+                  <Text style={[s.actionText, { color: resource === 'users' && String(record._id) === String(user?.id) ? colors.muted : colors.danger }]}>
                     {resource === 'users' && String(record._id) === String(user?.id) ? 'Tu cuenta' : 'Eliminar'}
                   </Text>
                 </TouchableOpacity>
@@ -992,7 +1010,7 @@ const renderPhotoItem = (uri, onRemove) => {
                           value={offer.precio}
                           onChangeText={(value) => setForm((current) => ({
                             ...current,
-                            [field.key]: current[field.key].map((entry, entryIndex) => entryIndex === index ? { ...entry, precio: value } : entry),
+                            [field.key]: current[field.key].map((entry, entryIndex) => entryIndex === index ? { ...entry, precio: nonNegativeNumericInput(value) } : entry),
                           }))}
                           keyboardType="decimal-pad"
                         />
@@ -1120,7 +1138,10 @@ const renderPhotoItem = (uri, onRemove) => {
                       style={[s.fieldInput, s.passwordInput]}
                       placeholder={field.placeholder || field.label}
                       value={form[field.key] || ''}
-                      onChangeText={(value) => setForm((current) => ({ ...current, [field.key]: value }))}
+                      onChangeText={(value) => setForm((current) => ({
+                        ...current,
+                        [field.key]: field.number ? nonNegativeNumericInput(value, field.integer) : value,
+                      }))}
                       secureTextEntry={!showPassword}
                       autoCapitalize="none"
                       editable={!saving}
@@ -1420,10 +1441,12 @@ const renderPhotoItem = (uri, onRemove) => {
 }
 
 export function AdminResourceScreen({ route, ...props }) {
+  s = createStyles();
   return <AdminScreen {...props} initialResource={route?.params?.resource || 'destinations'} />;
 }
 
-const s = StyleSheet.create({
+let s;
+const createStyles = () => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   header: { backgroundColor: colors.primary, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 22, flexDirection: 'row', alignItems: 'center', borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
   heading: { color: '#fff', fontSize: 22, fontWeight: '800' },
@@ -1434,9 +1457,9 @@ const s = StyleSheet.create({
   content: { flex: 1 },
   contentInner: { padding: 16, paddingBottom: 32 },
   muted: { color: colors.muted, fontSize: 13, lineHeight: 19 },
-  welcomeCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 4 },
-  resourceIntro: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
-  reportBannerCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginTop: 10, marginBottom: 8, shadowColor: '#102A43', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  welcomeCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 4 },
+  resourceIntro: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14 },
+  reportBannerCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginTop: 10, marginBottom: 8, shadowColor: '#102A43', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   reportBannerIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
   reportBannerTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginBottom: 2 },
   reportBannerButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderRadius: 11, minHeight: 42, paddingHorizontal: 12, marginLeft: 8 },
@@ -1444,18 +1467,18 @@ const s = StyleSheet.create({
   reportButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#E5F4F3', borderWidth: 1, borderColor: '#C6E5E3', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
   reportButtonText: { color: colors.primary, fontSize: 12, fontWeight: '700', marginLeft: 5 },
   reportModalBackdrop: { flex: 1, justifyContent: 'center', backgroundColor: 'rgba(16, 42, 67, 0.5)', padding: 16 },
-  reportModalCard: { width: '100%', maxWidth: 520, maxHeight: '92%', alignSelf: 'center', backgroundColor: '#fff', borderRadius: 22, padding: 18, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  reportModalCard: { width: '100%', maxWidth: 520, maxHeight: '92%', alignSelf: 'center', backgroundColor: colors.card, borderRadius: 22, padding: 18, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   reportModalHeader: { flexDirection: 'row', alignItems: 'center', paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   reportIconBox: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center' },
   reportModalHeading: { color: colors.text, fontSize: 18, fontWeight: '800' },
   reportModalSubheading: { color: colors.muted, fontSize: 13, marginTop: 2 },
   reportSectionLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  reportScopeBox: { backgroundColor: '#F5F7F8', borderRadius: 12, padding: 11, marginTop: 8 },
-  reportScopeOption: { flex: 1, minHeight: 38, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 8 },
+  reportScopeBox: { backgroundColor: colors.bg, borderRadius: 12, padding: 11, marginTop: 8 },
+  reportScopeOption: { flex: 1, minHeight: 38, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 8 },
   reportScopeOptionActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   reportScopeOptionText: { color: colors.text, fontSize: 12, fontWeight: '600', textAlign: 'center' },
   reportScopeOptionTextActive: { color: '#fff' },
-  reportFormatCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, minHeight: 82, shadowColor: '#102A43', shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  reportFormatCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, minHeight: 82, shadowColor: '#102A43', shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   reportFormatIconBox: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   reportFormatTitle: { color: colors.text, fontSize: 14, fontWeight: '800' },
   reportFormatDesc: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 3 },
@@ -1464,17 +1487,17 @@ const s = StyleSheet.create({
   welcomeIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   welcomeTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 2 },
   resourcesGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 4 },
-  resourceTile: { width: '48.5%', minHeight: 86, backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 11, marginBottom: 9, flexDirection: 'row', alignItems: 'center' },
+  resourceTile: { width: '48.5%', minHeight: 86, backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 11, marginBottom: 9, flexDirection: 'row', alignItems: 'center' },
   resourceIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center', marginRight: 8 },
   resourceLabel: { flex: 1, fontSize: 13, fontWeight: '700', color: colors.text },
   actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
   count: { color: colors.muted, fontSize: 13 },
-  search: { backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginTop: 10, color: colors.text },
+  search: { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginTop: 10, color: colors.text },
   filterSection: { marginTop: 12 },
   filterLabel: { color: colors.text, fontSize: 13, fontWeight: '700', marginBottom: 4 },
   createButton: { marginTop: 10 },
   empty: { color: colors.muted, textAlign: 'center', paddingVertical: 22 },
-  card: { backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 13, marginTop: 10, shadowColor: '#102A43', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
+  card: { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 13, marginTop: 10, shadowColor: '#102A43', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 1 },
   recordHead: { flexDirection: 'row', alignItems: 'center' },
   recordIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#E5F4F3', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
   avatar: { width: 46, height: 46, borderRadius: 23, marginRight: 11, backgroundColor: colors.border },
@@ -1492,14 +1515,14 @@ const s = StyleSheet.create({
   formScroll: { flex: 1, marginTop: 10 },
   field: { marginBottom: 13 },
   fieldLabel: { color: colors.text, fontWeight: '700', fontSize: 13, marginBottom: 6 },
-  fieldInput: { minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, color: colors.text },
-  booleanButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12 },
+  fieldInput: { minHeight: 46, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, color: colors.text },
+  booleanButton: { minHeight: 46, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12 },
   booleanText: { color: colors.text, fontWeight: '600', marginLeft: 9 },
   dateTimeRow: { flexDirection: 'row', alignItems: 'center' },
-  dateButton: { minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dateButton: { minHeight: 46, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dateButtonFlexible: { flex: 1 },
-  timeInput: { width: 88, minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 10, color: colors.text, marginLeft: 7, textAlign: 'center' },
-  calendar: { backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 7 },
+  timeInput: { width: 88, minHeight: 46, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 10, color: colors.text, marginLeft: 7, textAlign: 'center' },
+  calendar: { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 7 },
   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   calendarNavButton: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E5F4F3' },
   calendarMonth: { color: colors.text, fontSize: 15, fontWeight: '700', textTransform: 'capitalize' },
@@ -1514,16 +1537,16 @@ const s = StyleSheet.create({
   passwordInput: { flex: 1 },
   passwordToggle: { position: 'absolute', right: 12, padding: 6 },
   multilineInput: { minHeight: 90, textAlignVertical: 'top' },
-  selectButton: { minHeight: 46, backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center' },
+  selectButton: { minHeight: 46, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center' },
   selectValue: { flex: 1, color: colors.text },
   selectPlaceholder: { flex: 1, color: colors.muted },
-  choicePanel: { backgroundColor: '#fff', borderColor: colors.border, borderWidth: 1, borderRadius: 11, padding: 8, marginTop: 6 },
+  choicePanel: { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 11, padding: 8, marginTop: 6 },
   choiceOptions: { maxHeight: 190 },
   choiceRow: { minHeight: 42, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
   choiceText: { flex: 1, color: colors.text, fontSize: 14 },
   emptyChoices: { color: colors.muted, textAlign: 'center', padding: 14 },
-  locationCard: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12 },
-  offerList: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 8 },
+  locationCard: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12 },
+  offerList: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 8 },
   offerRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   offerNameInput: { flex: 1, minWidth: 0 },
   offerPriceInput: { width: 86, marginLeft: 6 },
@@ -1547,16 +1570,16 @@ const s = StyleSheet.create({
   mapModal: { flex: 1, backgroundColor: colors.bg, paddingTop: 48 },
   mapModalHeader: { paddingHorizontal: 18, paddingBottom: 12 },
   mapView: { flex: 1 },
-  mapModalFooter: { backgroundColor: '#fff', paddingHorizontal: 14, paddingTop: 8, paddingBottom: 18, borderTopWidth: 1, borderColor: colors.border },
+  mapModalFooter: { backgroundColor: colors.card, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 18, borderTopWidth: 1, borderColor: colors.border },
   previewModal: { flex: 1, backgroundColor: colors.bg },
   previewHero: { height: 240, backgroundColor: colors.primary },
   previewHeroImage: { width: SCREEN_W, height: 240 },
   previewHeroEmpty: { height: 240, alignItems: 'center', justifyContent: 'center' },
-  previewCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, margin: 16, marginTop: -24 },
+  previewCard: { backgroundColor: colors.card, borderRadius: 20, padding: 16, margin: 16, marginTop: -24 },
   previewName: { fontSize: 20, fontWeight: '800', color: colors.text },
   previewBudget: { alignSelf: 'flex-start', marginTop: 8, backgroundColor: '#E6F4F5', color: colors.primary, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },
   previewDesc: { color: colors.text, fontSize: 15, lineHeight: 22, paddingHorizontal: 16 },
   previewLabel: { color: colors.muted, fontSize: 13, fontWeight: '600', marginHorizontal: 16, marginTop: 20, marginBottom: 8 },
-  previewExploreCard: { backgroundColor: '#FFFFFF', borderRadius: 20, marginHorizontal: 16, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
+  previewExploreCard: { backgroundColor: colors.card, borderRadius: 20, marginHorizontal: 16, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
   previewExploreImage: { width: '100%', height: 150 },
 });

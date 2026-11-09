@@ -15,8 +15,7 @@ import { useApp } from '../context/AppContext';
 import { Btn } from '../components/UI';
 import { colors } from '../theme';
 
-const GUIDE_PRIMARY = '#137547';
-const GUIDE_BG = '#F4F7F5';
+const GUIDE_PRIMARY = colors.primary;
 
 const STATUS_OPTIONS = [
   { label: 'Disponible', color: '#166534', bg: '#DCFCE7', border: '#BBF7D0' },
@@ -25,6 +24,7 @@ const STATUS_OPTIONS = [
 ];
 
 export default function GuideAvailabilityScreen() {
+  s = createStyles();
   const {
     guideAvailability,
     addGuideAvailability,
@@ -269,7 +269,7 @@ export default function GuideAvailabilityScreen() {
                   {!!item.notes ? (
                     <Text style={s.agendaNotesText}>📝 {item.notes}</Text>
                   ) : (
-                    <Text style={[s.agendaNotesText, { fontStyle: 'italic', color: '#9CA3AF' }]}>
+                    <Text style={[s.agendaNotesText, { fontStyle: 'italic', color: colors.muted }]}>
                       Sin notas adicionales
                     </Text>
                   )}
@@ -351,8 +351,9 @@ export default function GuideAvailabilityScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: GUIDE_BG },
+let s;
+const createStyles = () => StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, paddingBottom: 40 },
   topBar: {
     flexDirection: 'row',
@@ -375,7 +376,7 @@ const s = StyleSheet.create({
   },
   btnNewDateText: { color: '#fff', fontSize: 12, fontWeight: '700' },
   calendarCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
@@ -429,7 +430,7 @@ const s = StyleSheet.create({
     backgroundColor: '#F0FDF4',
   },
   dayCellScheduled: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.card,
   },
   dayNumText: { fontSize: 13, fontWeight: '600', color: colors.text },
   dayNumTodayText: { color: GUIDE_PRIMARY, fontWeight: '800' },
@@ -451,7 +452,7 @@ const s = StyleSheet.create({
   sectionHeader: { marginBottom: 10 },
   sectionTitle: { fontSize: 15, fontWeight: '800', color: colors.text },
   emptyBox: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 14,
     padding: 24,
     alignItems: 'center',
@@ -463,7 +464,7 @@ const s = StyleSheet.create({
   agendaCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
@@ -487,7 +488,7 @@ const s = StyleSheet.create({
     padding: 18,
   },
   modalBox: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     borderRadius: 20,
     padding: 18,
   },
@@ -519,13 +520,13 @@ const s = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: '#fff',
+    backgroundColor: colors.card,
     gap: 5,
   },
   statusOptionDot: { width: 8, height: 8, borderRadius: 4 },
   statusOptionText: { fontSize: 12, color: colors.text, fontWeight: '600' },
   modalInput: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
@@ -538,4 +539,3 @@ const s = StyleSheet.create({
   },
   modalActions: { flexDirection: 'row', gap: 10 },
 });
-

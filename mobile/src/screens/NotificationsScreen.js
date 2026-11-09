@@ -13,6 +13,7 @@ const iconForType = (type) => ({
 })[type] || 'notifications-outline';
 
 export default function NotificationsScreen({ navigation }) {
+  s = createStyles();
   const {
     notifications,
     markNotificationRead,
@@ -189,7 +190,8 @@ export default function NotificationsScreen({ navigation }) {
   );
 }
 
-const s = StyleSheet.create({
+let s;
+const createStyles = () => StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   list: { padding: 14 },
   emptyList: { flexGrow: 1, justifyContent: 'center', padding: 24 },
@@ -199,9 +201,9 @@ const s = StyleSheet.create({
   loadError: { color: colors.danger, fontSize: 13, marginBottom: 12 },
   clearAll: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', paddingVertical: 6, paddingHorizontal: 8, marginBottom: 6 },
   clearAllText: { color: colors.danger, fontWeight: '700', marginLeft: 4, fontSize: 13 },
-  card: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 13, marginBottom: 9 },
+  card: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 13, marginBottom: 9 },
   unreadCard: { borderColor: '#9DD6D4', backgroundColor: '#F4FBFA' },
-  iconWrap: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF2F4', marginRight: 11 },
+  iconWrap: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg, marginRight: 11 },
   unreadIcon: { backgroundColor: '#DDF2F1' },
   content: { flex: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center' },

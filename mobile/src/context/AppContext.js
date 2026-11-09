@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert } from 'react-native';
 import { API_BASE_URL, addForumReply, crud, getDestinations, getMe, isObjectId, request, uploadImage, resolveImageUrl } from '../services/api';
+import { setColorScheme } from '../theme';
 
 const API_URL = `${API_BASE_URL}/auth`;
 
@@ -9,6 +10,11 @@ const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
 const objectId = (value) => (value ? String(value) : '');
+const themeStorageKey = (userData) => {
+  const accountId = userData?.id || userData?._id || userData?.correo || userData?.email;
+  if (!accountId) throw new Error('No se encontró un identificador de cuenta para guardar la apariencia.');
+  return `theme:${String(accountId).trim().toLowerCase()}`;
+};
 
 // Antes de guardar en Atlas: los destinos de ejemplo (sin conexión) no tienen un id válido.
 const assertSavable = (destId) => {
@@ -185,6 +191,7 @@ const toReviewPayload = (review) => ({
 export function AppProvider({ children }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState(null);
+  const [darkMode, setDarkMode] = useState(false);
   const [destinations, setDestinations] = useState([]);
   const [dataSource, setDataSource] = useState('atlas'); // 'atlas' | 'cache' | 'mock'
   const [prefs, setPrefs] = useState({ types: [], interests: [], budget: 'Económico' });
@@ -264,6 +271,10 @@ export function AppProvider({ children }) {
       ...userData,
       photo: resolveImageUrl(rawPhoto) || rawPhoto,
     };
+    const savedTheme = await AsyncStorage.getItem(themeStorageKey(normalizedUser));
+    const isDark = savedTheme === 'dark';
+    setColorScheme(isDark);
+    setDarkMode(isDark);
     setUser(normalizedUser);
     setPrefs({
       types: normalizedUser.prefs?.tiposDeViaje || [],
@@ -416,6 +427,8 @@ export function AppProvider({ children }) {
   const logout = async () => {
     await AsyncStorage.removeItem('token');
     await AsyncStorage.removeItem('user_data');
+    setColorScheme(false);
+    setDarkMode(false);
     setUser(null);
     setFavorites([]);
     setPrefs({ types: [], interests: [], budget: 'Económico' });
@@ -426,6 +439,14 @@ export function AppProvider({ children }) {
     setTourServices([]);
     setNotifications([]);
     setSavedPlaces([]);
+  };
+
+  const toggleDarkMode = async () => {
+    if (!user) throw new Error('Inicia sesión para cambiar la apariencia.');
+    const nextDarkMode = !darkMode;
+    await AsyncStorage.setItem(themeStorageKey(user), nextDarkMode ? 'dark' : 'light');
+    setColorScheme(nextDarkMode);
+    setDarkMode(nextDarkMode);
   };
 
   // Funciones complementarias para las demás pantallas
@@ -721,7 +742,7 @@ const deleteAllNotifications = useCallback(async () => {
 
   return (
     <Ctx.Provider value={{
-      ready, user, destinations, dataSource, refresh, prefs, favorites, itineraries, reservations, reviews, posts, tickets,
+      ready, user, darkMode, toggleDarkMode, destinations, dataSource, refresh, prefs, favorites, itineraries, reservations, reviews, posts, tickets,
       register, login, changePassword, uploadProfilePhoto, logout, toggleFav, togglePref, setBudgetPref, addDestinationPhoto, removeDestinationPhoto, addItinerary, removeItinerary, addDay, addToDay, removeFromDay,
       reserve, cancelReservation, saveTourService, deleteTourService, addReview, removeReview, addPost, updatePost, removePost, replyPost, addTicket, ratingOf,
       events, tourServices, notifications, savedPlaces, savePlace, removeSavedPlace, removeSavedPlaces, markNotificationRead, refreshNotifications, deleteNotification, deleteAllNotifications,
