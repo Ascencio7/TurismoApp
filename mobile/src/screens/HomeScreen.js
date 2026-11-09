@@ -52,7 +52,7 @@ export default function HomeScreen({ navigation }) {
   const filtering = q || types.length || extraFilters;
   const clearAll = () => { setQ(''); setTypes([]); setInterests([]); setBudget(null); setMinRating(null); };
   const open = (d) => navigation.navigate('Destino', { id: d.id });
-  const firstName = (user?.name || '').split(' ')[0];
+  const firstName = (user?.name || user?.nombreCompleto || user?.nombre || '').split(' ')[0];
   const handleLogout = () => Alert.alert('Cerrar sesión', '¿Deseas salir de tu cuenta?', [
     { text: 'Cancelar', style: 'cancel' },
     { text: 'Cerrar sesión', style: 'destructive', onPress: logout },
@@ -85,7 +85,7 @@ export default function HomeScreen({ navigation }) {
               : <View style={[s.avatar, s.avatarFallback]}><Ionicons name="person" size={27} color="#fff" /></View>}
           </TouchableOpacity>
           <View style={s.identityDetails}>
-            <Text style={s.hello}>¡Hola, {firstName || 'viajero'}!</Text>
+            <Text style={s.hello}>{firstName ? `¡Hola, ${firstName}!` : '¡Hola, viajero!'}</Text>
             <Text style={s.heroSubtitle}>Encuentra lugares para tu próxima aventura.</Text>
           </View>
         </View>
@@ -94,8 +94,8 @@ export default function HomeScreen({ navigation }) {
       {dataSource !== 'atlas' && (
         <Text style={s.offline}>
           {dataSource === 'cache'
-            ? '📴 Sin conexión con el servidor: mostrando los últimos destinos guardados. Desliza hacia abajo para reintentar.'
-            : '📴 Sin conexión con el servidor: mostrando destinos de ejemplo (no se pueden reservar ni reseñar). Desliza hacia abajo para reintentar.'}
+            ? 'Sin conexión con el servidor: mostrando los últimos destinos guardados. Desliza hacia abajo para reintentar.'
+            : 'Sin conexión con el servidor: mostrando destinos de ejemplo (no se pueden reservar ni reseñar). Desliza hacia abajo para reintentar.'}
         </Text>
       )}
 
@@ -133,13 +133,7 @@ export default function HomeScreen({ navigation }) {
 
       {!filtering && suggested.length > 0 && (
         <View style={{ marginTop: 12 }}>
-          <View style={s.sectionHeading}>
-            <View>
-              <Text style={s.eyebrowLight}>HECHO PARA TI</Text>
-              <Text style={s.section}>Sugerencias para ti</Text>
-            </View>
-            <Ionicons name="sparkles" size={19} color={colors.accent} />
-          </View>
+          <Text style={s.section}>⭐ Sugerencias para ti</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {suggested.map((d) => (
               <View key={d.id} style={{ width: 240, marginRight: 12 }}>
@@ -150,15 +144,8 @@ export default function HomeScreen({ navigation }) {
         </View>
       )}
       {!filtering && suggested.length === 0 && (
-        <TouchableOpacity style={s.preferenceBanner} onPress={() => navigation.navigate('Perfil')} activeOpacity={0.85}>
-          <View style={s.preferenceIcon}>
-            <Ionicons name="options-outline" size={20} color={colors.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.preferenceTitle}>Personaliza tus recomendaciones</Text>
-            <Text style={s.preferenceText}>Elige tus gustos de viaje en tu perfil.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+        <TouchableOpacity onPress={() => navigation.navigate('Perfil')}>
+          <Text style={s.hint}>💡 Elige tus preferencias en <Text style={{ color: colors.primary, fontWeight: '700' }}>Perfil</Text> para recibir sugerencias.</Text>
         </TouchableOpacity>
       )}
 
@@ -222,8 +209,8 @@ const createStyles = () => StyleSheet.create({
   resultsHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 20, marginBottom: 10 },
   clear: { color: colors.primary, fontWeight: '600' },
   hint: { color: colors.muted, marginTop: 12, textAlign: 'center' },
-  offline: { backgroundColor: '#FFF4E5', color: '#8A4B00', padding: 10, borderRadius: 10, marginBottom: 10, fontSize: 13 },
-  preferenceBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EAF4F2', borderRadius: 16, borderWidth: 1, borderColor: '#D5E9E5', padding: 13, marginTop: 12 },
+  offline: { backgroundColor: colors.card, color: colors.text, padding: 10, borderRadius: 10, marginBottom: 10, fontSize: 13, borderWidth: 1, borderColor: colors.border },
+  preferenceBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 13, marginTop: 12 },
   preferenceIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', marginRight: 11 },
   preferenceTitle: { color: colors.text, fontSize: 13, fontWeight: '800' },
   preferenceText: { color: colors.muted, fontSize: 11, marginTop: 3 },

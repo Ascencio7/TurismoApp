@@ -207,15 +207,29 @@ export async function getWeather(dest) {
 }
 
 export function weatherLabel(code) {
-  if (code === 0) return '☀️ Despejado';
-  if (code <= 3) return '⛅ Parcialmente nublado';
-  if (code <= 48) return '🌫️ Niebla';
-  if (code <= 67) return '🌧️ Lluvia';
-  if (code <= 77) return '❄️ Nieve';
-  if (code <= 82) return '🌦️ Chubascos';
-  return '⛈️ Tormenta';
+  if (code === 0) return 'Despejado';
+  if (code <= 3) return 'Parcialmente nublado';
+  if (code <= 48) return 'Niebla';
+  if (code <= 67) return 'Lluvia';
+  if (code <= 77) return 'Nieve';
+  if (code <= 82) return 'Chubascos';
+  return 'Tormenta';
 }
+export function weatherIcon(code) {
+  if (code === 0) return 'sunny';
 
+  if (code <= 3) return 'partly-sunny';
+
+  if (code <= 48) return 'cloud';
+
+  if (code <= 67) return 'rainy';
+
+  if (code <= 77) return 'snow';
+
+  if (code <= 82) return 'rainy';
+
+  return 'thunderstorm';
+}
 export function distanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371, rad = (d) => (d * Math.PI) / 180;
   const dLat = rad(lat2 - lat1), dLon = rad(lon2 - lon1);

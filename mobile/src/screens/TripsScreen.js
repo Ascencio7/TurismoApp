@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { Btn, ReportCard, Section } from '../components/UI';
 import { colors } from '../theme';
 import { exportItinerariesReport, exportReservationsReport } from '../services/reportService';
+import { FontAwesome } from '@expo/vector-icons';
 
 export default function TripsScreen({ navigation }) {
   s = createStyles();
@@ -145,7 +146,7 @@ export default function TripsScreen({ navigation }) {
               <View style={s.itemIcon}><Ionicons name="map-outline" size={20} color={colors.primary} /></View>
               <View style={{ flex: 1 }}>
                 <Text style={s.bold}>{it.name}</Text>
-                <Text style={s.muted}>{it.days.length} días · {it.days.flat().length} destinos</Text>
+                <Text style={s.muted}>{it.days.length} día(s) · {it.days.flat().length} destino(s)</Text>
               </View>
               <Ionicons name="chevron-forward" size={19} color={colors.muted} />
             </TouchableOpacity>
@@ -185,7 +186,7 @@ export default function TripsScreen({ navigation }) {
         ))}
       </Section>
       {user?.role === 'usuario' && (
-        <Section title="📄 Mis reportes de viaje">
+        <Section title={<><FontAwesome name="newspaper-o" color={colors.primary} size={18} /> Mis reportes de viaje</>}>
           <ReportCard
             title="Reporte de itinerarios"
             description="Tus planes de viaje, destinos y rutas organizados por día."

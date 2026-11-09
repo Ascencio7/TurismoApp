@@ -303,7 +303,7 @@ export default function ProfileScreen({ navigation }) {
               <View key={place.id} style={s.savedPlace}>
                 <TouchableOpacity style={{ flex: 1 }} onPress={() => navigation.navigate('Destino', { id: destination.id })}>
                   <Text style={s.collectionLabel}>{place.collection}</Text>
-                  <Text style={s.fav}>{destination.emoji} {destination.name} — {destination.city}</Text>
+                  <Text style={s.fav}><Ionicons name="location-sharp" color="#c51e1e" size={20} />{destination.name} — {destination.city}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => confirmRemoveSavedPlace(place, destination)}
@@ -371,13 +371,13 @@ const createStyles = () => StyleSheet.create({
   changePhotoText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   sectionCard: { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 15, marginTop: 14 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-  sectionIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#E8F4F2', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+  sectionIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
   sectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
   themeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 3 },
   themeText: { flex: 1 },
   themeTitle: { color: colors.text, fontSize: 14, fontWeight: '700', marginBottom: 4 },
-  logoutCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: '#F1CACA', borderRadius: 16, padding: 13, marginTop: 18 },
-  logoutIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#FFF0F0', alignItems: 'center', justifyContent: 'center', marginRight: 11 },
+  logoutCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 13, marginTop: 18 },
+  logoutIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', marginRight: 11 },
   logoutTitle: { color: colors.danger, fontSize: 14, fontWeight: '800' },
   logoutSubtitle: { color: colors.muted, fontSize: 11, marginTop: 2 },
   label: { fontWeight: '600', color: colors.muted, marginTop: 10, marginBottom: 6 },

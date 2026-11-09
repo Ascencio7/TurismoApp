@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { Btn, ReportCard } from '../components/UI';
 import { colors } from '../theme';
 import { exportItineraryReport } from '../services/reportService';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function ItineraryScreen({ route, navigation }) {
   s = createStyles();
@@ -65,8 +66,9 @@ export default function ItineraryScreen({ route, navigation }) {
                 <View style={{ flex: 1 }}>
                   {d ? (
                     <>
-                      <Text style={s.bold}>{d.emoji} {d.name}</Text>
-                      {d.activities.length > 0 && <Text style={s.muted}>💡 Sugerido: {d.activities.map((a) => a.name).join(' · ')}</Text>}
+                      <Text style={s.bold}><Ionicons name="location-sharp" color="#c51e1e" size={20} /> {d.name}</Text>
+                      {d.activities.length > 0 && <Text style={s.muted}><Ionicons name="bulb-outline" color={colors.accent} size={16} />{' '}
+                        Sugerido: {d.activities.map((a) => a.name).join(' · ')}</Text>}
                     </>
                   ) : (
                     <Text style={s.muted}>Destino no disponible (eliminado o sin conexión)</Text>

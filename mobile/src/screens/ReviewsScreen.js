@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { Btn, Chip, Stars } from '../components/UI';
 import { TRAVELERS, SEASONS, BUDGETS } from '../data/mock';
 import { colors } from '../theme';
+import { EvilIcons, Ionicons } from '@expo/vector-icons';
 
 export default function ReviewsScreen({ route, navigation }) {
   s = createStyles();
@@ -68,7 +69,16 @@ export default function ReviewsScreen({ route, navigation }) {
             <View style={s.row}>{SEASONS.map((t) => <Chip key={t} label={`Temp. ${t.toLowerCase()}`} active={season === t} onPress={() => tg(t, season, setSeason)} />)}</View>
             <Text style={s.label}>Presupuesto</Text>
             <View style={s.row}>{BUDGETS.map((t) => <Chip key={t} label={t} active={budget === t} onPress={() => tg(t, budget, setBudget)} />)}</View>
-            <Btn title="✍️ Publicar mi experiencia" onPress={() => setModal(true)} style={{ marginVertical: 10 }} />
+                     <Btn
+             style={{ marginVertical: 5 }}
+              title={(
+                  <>
+                   <EvilIcons name="pencil" color="#fff" size={24} /> Publicar mi experiencia
+                  </>
+                )
+              }
+              onPress={() => setModal(true)}
+            />
           </View>
         }
         ListEmptyComponent={<Text style={{ textAlign: 'center', color: colors.muted }}>Sin reseñas para estos filtros.</Text>}
@@ -77,8 +87,8 @@ export default function ReviewsScreen({ route, navigation }) {
             <View style={s.rowB}><Text style={s.bold}>{r.user}</Text><Stars value={r.stars} /></View>
             <Text style={s.muted}>{r.traveler} · Temp. {r.season.toLowerCase()} · {r.budget}</Text>
             <Text style={{ marginTop: 6, color: colors.text }}>{r.text}</Text>
-            {!!r.pros && <Text style={{ marginTop: 6 }}>👍 {r.pros}</Text>}
-            {!!r.cons && <Text>👎 {r.cons}</Text>}
+            {!!r.pros && <Text style={{ marginTop: 6, color: colors.text }}><Ionicons name="thumbs-up-sharp" color={colors.primary} size={16} /> {r.pros}</Text>}
+            {!!r.cons && <Text style={{ color: colors.text }}><Ionicons name="thumbs-down-sharp" color={colors.danger} size={16} /> {r.cons}</Text>}
             {!!user?.id && r.authorId === user.id && (
               <Text style={{ color: colors.danger, marginTop: 8, alignSelf: 'flex-end' }} onPress={() => confirmRemove(r)}>Eliminar</Text>
             )}
