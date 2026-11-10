@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const multer = require('multer');
+const cloudinary = require('cloudinary').v2;
 const { Double, Int32 } = require('mongodb');
 const {
   ForumPost,
@@ -221,6 +222,22 @@ const photoUpload = multer({
 });
 const IMAGE_EXTENSIONS = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
+const cloudinaryCredentials = {
+  cloudName: process.env.CLOUDINARY_CLOUD_NAME,
+  apiKey: process.env.CLOUDINARY_API_KEY,
+  apiSecret: process.env.CLOUDINARY_API_SECRET,
+};
+const hasCloudinaryCredentials = Object.values(cloudinaryCredentials).every(Boolean);
+const hasPartialCloudinaryCredentials = Object.values(cloudinaryCredentials).some(Boolean);
+if (hasCloudinaryCredentials) {
+  cloudinary.config({
+    cloud_name: cloudinaryCredentials.cloudName,
+    api_key: cloudinaryCredentials.apiKey,
+    api_secret: cloudinaryCredentials.apiSecret,
+    secure: true,
+  });
+}
+
 function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory = uploadsDirectory) {
   const router = express.Router();
 
@@ -336,7 +353,26 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
     });
   }
 
-  async function persistPhoto(req, res) {
+  async function persistPhoto(req, res, photoType) {
+    if (hasCloudinaryCredentials) {
+      return new Promise((resolve, reject) => {
+        const upload = cloudinary.uploader.upload_stream(
+          { folder: `turismoapp/${photoType}`, resource_type: 'image' },
+          (error, result) => {
+            if (error) return reject(error);
+            if (!result?.secure_url || !result.public_id) {
+              return reject(new Error('Cloudinary no devolvió una URL o identificador para la imagen.'));
+            }
+            return resolve({ url: result.secure_url, publicId: result.public_id });
+          },
+        );
+        upload.end(req.file.buffer);
+      });
+    }
+    if (hasPartialCloudinaryCredentials) {
+      throw new Error('La configuración de Cloudinary está incompleta. Revisa CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY y CLOUDINARY_API_SECRET.');
+    }
+
     const filename = `${crypto.randomUUID()}${IMAGE_EXTENSIONS[req.file.mimetype]}`;
     const directories = [...new Set([uploadsDirectory, temporaryUploadsDirectory])];
     let storageError;
@@ -369,7 +405,14 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
   async function removePersistedPhoto(photo, description) {
     if (!photo) return;
     try {
-      await fs.unlink(photo.filePath);
+      if (photo.publicId) {
+        const result = await cloudinary.uploader.destroy(photo.publicId, { resource_type: 'image' });
+        if (!['ok', 'not found'].includes(result.result)) {
+          console.error(`No se pudo limpiar ${description} en Cloudinary:`, result.result);
+        }
+      } else {
+        await fs.unlink(photo.filePath);
+      }
     } catch (error) {
       console.error(`No se pudo limpiar ${description}:`, error);
     }
@@ -576,7 +619,7 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
       if (!await users.findOne({ _id: userId }, { projection: { _id: 1 } })) {
         return res.status(404).json({ error: 'Usuario no encontrado.' });
       }
-      savedPhoto = await persistPhoto(req, res);
+      savedPhoto = await persistPhoto(req, res, 'profiles');
       await users.updateOne({ _id: userId }, { $set: { fotoPerfil: savedPhoto.url } });
       return res.json({ fotoPerfil: savedPhoto.url });
     } catch (error) {
@@ -593,7 +636,7 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
     try {
       const destination = await Destination.findById(req.params.id);
       if (!destination) return res.status(404).json({ error: 'Destino no encontrado.' });
-      savedPhoto = await persistPhoto(req, res);
+      savedPhoto = await persistPhoto(req, res, 'destinations');
       destination.imagenes = [...(destination.imagenes || []), savedPhoto.url];
       await destination.save();
       return res.json({ imagenes: destination.imagenes });
