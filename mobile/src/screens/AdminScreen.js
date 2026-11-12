@@ -350,7 +350,7 @@ function recordName(record, resource) {
 
 export default function AdminScreen({ navigation, initialResource = null }) {
   s = createStyles();
-  const { user, logout, uploadProfilePhoto } = useApp();
+  const { user, logout, uploadProfilePhoto, refresh } = useApp();
   const insets = useSafeAreaInsets();
   const isDashboard = !initialResource;
   const [resource, setResource] = useState(initialResource || 'destinations');
@@ -590,7 +590,10 @@ export default function AdminScreen({ navigation, initialResource = null }) {
           ? current.map((item) => item._id === savedRecord._id ? { ...item, ...savedRecord } : item)
           : [savedRecord, ...current]);
       }
-      if (resource === 'destinations' && savedRecord) setDestinations((current) => current.map((item) => item._id === savedRecord._id ? { ...item, ...savedRecord } : item));
+      if (resource === 'destinations' && savedRecord) {
+        setDestinations((current) => current.map((item) => item._id === savedRecord._id ? { ...item, ...savedRecord } : item));
+        refresh?.();
+      }
       Alert.alert('Guardado', 'Los cambios se guardaron correctamente.');
     } catch (error) {
       Alert.alert('No se pudo guardar', error.message);
@@ -725,6 +728,7 @@ const renderPhotoItem = (uri, onRemove) => {
         }
         setRecords((current) => current.map((item) => item._id === record._id ? updated : item));
         setDestinations((current) => current.map((item) => item._id === record._id ? updated : item));
+        refresh?.();
       }
     } catch (error) {
       Alert.alert('No se pudo guardar la foto', error.message);

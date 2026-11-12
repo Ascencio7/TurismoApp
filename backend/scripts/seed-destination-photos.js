@@ -45,7 +45,8 @@ const DESTINATION_PHOTOS = [
     regex: /perqu/i,
     urls: [
       'https://elsalvador.travel/system/wp-content/uploads/2021/04/10012021-produccio%CC%81n-Perqui%CC%81n-APPEX-7.jpg',
-      'https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80'
+      'https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80'
     ]
   },
   {
@@ -108,17 +109,24 @@ const DESTINATION_PHOTOS = [
   await mongoose.connect(process.env.MONGO_URI);
   console.log('Conectado a MongoDB Atlas. Actualizando fotos a URLs públicas globales...\n');
 
+  const force = process.argv.includes('--force');
   let updated = 0;
+  let skipped = 0;
   for (const item of DESTINATION_PHOTOS) {
     const dest = await Destination.findOne({ nombre: item.regex });
     if (dest) {
+      if (dest.imagenes && dest.imagenes.length > 0 && !force) {
+        console.log(`= Sin cambios: "${dest.nombre}" (ya tiene ${dest.imagenes.length} fotos; usa --force para sobrescribir).`);
+        skipped++;
+        continue;
+      }
       await Destination.updateOne({ _id: dest._id }, { $set: { imagenes: item.urls } });
       console.log(`✔ "${dest.nombre}" actualizado con ${item.urls.length} fotos públicas.`);
       updated++;
     }
   }
 
-  console.log(`\n¡Listo! ${updated} destinos actualizados con imágenes visibles desde cualquier red/dispositivo.`);
+  console.log(`\n¡Listo! ${updated} actualizados, ${skipped} conservados sin cambios.`);
   await mongoose.disconnect();
 })().catch(e => {
   console.error('Error:', e);

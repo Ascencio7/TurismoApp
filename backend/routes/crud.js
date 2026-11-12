@@ -433,6 +433,11 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
       // Rechazado por el validador ($jsonSchema) de la colección en Atlas
       return res.status(400).json({ error: 'Atlas rechazó los datos: no cumplen el esquema de la colección.', details: error.errInfo?.details });
     }
+    if (error.http_code === 401 || error.message?.includes('cloud_name') || error.message?.includes('Cloudinary') || error.message?.includes('Must supply')) {
+      return res.status(400).json({
+        error: `Error en Cloudinary: ${error.message}. Revisa CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY y CLOUDINARY_API_SECRET en Render.`,
+      });
+    }
     console.error('Error en CRUD:', error);
     return res.status(500).json({ error: 'Error interno al procesar la solicitud.' });
   }
