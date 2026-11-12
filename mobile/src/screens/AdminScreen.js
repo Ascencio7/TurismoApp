@@ -321,8 +321,12 @@ const describeRecord = (record, resource) => {
   if (resource === 'events') return `${record.estado || ''} · ${record.fechaInicio ? new Date(record.fechaInicio).toLocaleDateString('es-SV') : ''}`;
   if (resource === 'tour_services') return `${record.activo ? 'Disponible' : 'Inactivo'} · $${record.precioPorPersona ?? 0} por persona`;
   if (resource === 'custom_tour_requests') return `${record.estado || 'Pendiente'} · ${record.cantidadPersonas || 1} pers. · $${record.presupuestoOfrecido || 0} USD`;
-  if (resource === 'guide_availability') return `${record.estado || 'Disponible'} · ${record.notas || 'Sin notas'}`;
-  if (resource === 'guide_profiles') return `Lic. ${record.licenciaTurismo || 'S/N'} · ${record.disponible ? 'Disponible' : 'No disp.'} · $${record.tarifaPorHora || 0}/h`;
+  if (resource === 'guide_availability') return `${record.estado || 'Disponible'}${record.guiaCorreo ? ` · ${record.guiaCorreo}` : ''} · ${record.notas || 'Sin notas'}`;
+  if (resource === 'guide_profiles') {
+    const email = record.correo || record.usuarioCorreo || record.guiaCorreo;
+    const emailPart = email ? ` · ${email}` : '';
+    return `Lic. ${record.licenciaTurismo || 'S/N'}${emailPart} · ${record.disponible ? 'Disponible' : 'No disp.'} · $${record.tarifaPorHora || 0}/h`;
+  }
   if (resource === 'notifications') {
     return `ID destinatario: ${record.usuarioId || 'no asignado'} · ${record.tipo || ''} · ${record.leido ? 'Leída' : 'No leída'}`;
   }
@@ -342,10 +346,41 @@ function recordName(record, resource) {
   if (resource === 'forum_posts') return record.titulo || 'Publicación';
   if (resource === 'custom_tour_requests') return record.turistaNombre ? `Solicitud: ${record.turistaNombre}` : 'Solicitud de Tour';
   if (resource === 'guide_availability') return record.guiaNombre ? `Agenda: ${record.guiaNombre}` : 'Agenda de Guía';
-  if (resource === 'guide_profiles') return record.nombreCompleto || record.licenciaTurismo || 'Perfil de Guía';
+  if (resource === 'guide_profiles') return record.nombreCompleto || record.usuarioNombre || record.guiaNombre || (record.licenciaTurismo ? `Guía Lic. ${record.licenciaTurismo}` : 'Perfil de Guía');
   if (resource === 'events' || resource === 'tour_services' || resource === 'notifications') return record.titulo || 'Registro';
   if (resource === 'saved_places') return record.destinoId || 'Lugar guardado';
   return record.asunto || 'Consulta';
+}
+
+function getUserRoleInfo(rol) {
+  if (rol === 'admin') {
+    return {
+      label: 'Administrador',
+      color: '#7B2CBF',
+      badgeBg: 'rgba(123, 44, 191, 0.12)',
+      bg: 'rgba(123, 44, 191, 0.15)',
+      border: '#7B2CBF',
+      icon: 'shield-checkmark',
+    };
+  }
+  if (rol === 'guia') {
+    return {
+      label: 'Guía Turístico',
+      color: '#2A9D8F',
+      badgeBg: 'rgba(42, 157, 143, 0.12)',
+      bg: 'rgba(42, 157, 143, 0.15)',
+      border: '#2A9D8F',
+      icon: 'compass',
+    };
+  }
+  return {
+    label: 'Turista / Viajero',
+    color: '#457B9D',
+    badgeBg: 'rgba(69, 123, 157, 0.12)',
+    bg: 'rgba(69, 123, 157, 0.15)',
+    border: '#457B9D',
+    icon: 'person',
+  };
 }
 
 export default function AdminScreen({ navigation, initialResource = null }) {
@@ -478,13 +513,18 @@ export default function AdminScreen({ navigation, initialResource = null }) {
     const query = filter.trim().toLocaleLowerCase();
     const filterDefinition = FILTER_DEFS[resource];
     return records.filter((record) => {
-      const textMatches = !query || `${recordName(record, resource)} ${describeRecord(record, resource)} ${record._id}`.toLocaleLowerCase().includes(query);
+      let resolvedText = `${recordName(record, resource)} ${describeRecord(record, resource)} ${record._id}`;
+      if (resource === 'guide_profiles') {
+        const acc = adminAccounts.find((a) => String(a._id) === String(record.usuarioId));
+        if (acc) resolvedText += ` ${acc.nombreCompleto} ${acc.correo}`;
+      }
+      const textMatches = !query || resolvedText.toLocaleLowerCase().includes(query);
       const optionMatches = !filterValue || !filterDefinition || (filterDefinition.matches
         ? filterDefinition.matches(record, filterValue)
         : String(record[filterDefinition.key]) === filterValue);
       return textMatches && optionMatches;
     });
-  }, [records, filter, filterValue, resource]);
+  }, [records, filter, filterValue, resource, adminAccounts]);
 
   const openCreate = () => {
     const defaults = { ...DEFAULTS[resource] };
@@ -870,17 +910,164 @@ const renderPhotoItem = (uri, onRemove) => {
           {!loading && visibleRecords.length === 0 && (
             <Text style={s.empty}>No hay registros para mostrar.</Text>
           )}
-          {visibleRecords.map((record) => (
+          {visibleRecords.map((record) => {
+            const guideAcc = resource === 'guide_profiles'
+              ? adminAccounts.find((a) => String(a._id) === String(record.usuarioId))
+              : null;
+            const guideName = record.nombreCompleto || record.usuarioNombre || record.guiaNombre || guideAcc?.nombreCompleto || (record.licenciaTurismo ? `Guía Lic. ${record.licenciaTurismo}` : 'Perfil de Guía');
+            const guideEmail = record.correo || record.usuarioCorreo || record.guiaCorreo || guideAcc?.correo || '';
+            const guidePhoto = record.fotoPerfil || record.guiaFoto || record.usuarioFoto || guideAcc?.fotoPerfil || '';
+
+            const isCurrentUser = resource === 'users' && String(record._id) === String(user?.id);
+            const roleInfo = resource === 'users' ? getUserRoleInfo(record.rol) : null;
+            const userName = record.nombreCompleto || record.correo || 'Usuario';
+
+            return (
             <View key={record._id} style={s.card}>
-              <View style={s.recordHead}>
-                {resource === 'users' && record.fotoPerfil
-                  ? <Image source={{ uri: resolveImageUrl(record.fotoPerfil) || record.fotoPerfil }} style={s.avatar} />
-                  : <View style={s.recordIcon}><Ionicons name={RESOURCE_ICONS[resource]} size={20} color={colors.primary} /></View>}
-                <View style={{ flex: 1 }}>
-                  <Text style={s.cardTitle}>{recordName(record, resource)}</Text>
-                  <Text style={s.cardDetail} numberOfLines={3}>{describeRecord(record, resource)}</Text>
+              {resource === 'guide_profiles' ? (
+                <View style={s.guideCardContent}>
+                  <View style={s.guideCardHeader}>
+                    {guidePhoto ? (
+                      <Image source={{ uri: resolveImageUrl(guidePhoto) || guidePhoto }} style={s.guideAvatar} />
+                    ) : (
+                      <View style={s.guideAvatarFallback}>
+                        <Text style={s.guideAvatarInitial}>{(guideName[0] || 'G').toUpperCase()}</Text>
+                      </View>
+                    )}
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                      <Text style={s.guideNameText}>{guideName}</Text>
+                      {guideEmail ? (
+                        <View style={s.guideEmailRow}>
+                          <Ionicons name="mail-outline" size={13} color={colors.muted} />
+                          <Text style={s.guideEmailText}>{guideEmail}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <View style={[s.guideStatusBadge, { backgroundColor: record.disponible ? 'rgba(42,157,143,0.12)' : 'rgba(231,111,81,0.12)' }]}>
+                      <View style={[s.guideStatusDot, { backgroundColor: record.disponible ? '#2A9D8F' : '#E76F51' }]} />
+                      <Text style={[s.guideStatusText, { color: record.disponible ? '#2A9D8F' : '#E76F51' }]}>
+                        {record.disponible ? 'Disponible' : 'No disponible'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={s.guidePillRow}>
+                    <View style={s.guidePill}>
+                      <Ionicons name="card-outline" size={13} color={colors.primary} />
+                      <Text style={s.guidePillText}>Lic. {record.licenciaTurismo || 'S/N'}</Text>
+                    </View>
+                    <View style={s.guidePill}>
+                      <Ionicons name="cash-outline" size={13} color="#2A9D8F" />
+                      <Text style={s.guidePillText}>${Number(record.tarifaPorHora || 0).toFixed(2)} / hora</Text>
+                    </View>
+                    <View style={s.guidePill}>
+                      <Ionicons name="ribbon-outline" size={13} color={colors.accent} />
+                      <Text style={s.guidePillText}>{record.experienciaAnos || 0} años exp.</Text>
+                    </View>
+                  </View>
+
+                  {((record.departamentosCobertura || []).length > 0 || (record.idiomas || []).length > 0) && (
+                    <View style={s.guideDetailGrid}>
+                      {(record.departamentosCobertura || []).length > 0 && (
+                        <View style={s.guideDetailItem}>
+                          <Ionicons name="location-outline" size={13} color={colors.muted} />
+                          <Text style={s.guideDetailLabel} numberOfLines={1}>
+                            <Text style={{ fontWeight: '700' }}>Zonas: </Text>
+                            {Array.isArray(record.departamentosCobertura) ? record.departamentosCobertura.join(', ') : record.departamentosCobertura}
+                          </Text>
+                        </View>
+                      )}
+                      {(record.idiomas || []).length > 0 && (
+                        <View style={s.guideDetailItem}>
+                          <Ionicons name="chatbubbles-outline" size={13} color={colors.muted} />
+                          <Text style={s.guideDetailLabel} numberOfLines={1}>
+                            <Text style={{ fontWeight: '700' }}>Idiomas: </Text>
+                            {Array.isArray(record.idiomas) ? record.idiomas.join(', ') : record.idiomas}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  )}
+
+                  {record.biografia ? (
+                    <View style={s.guideBioBox}>
+                      <Text style={s.guideBioText} numberOfLines={2}>"{record.biografia}"</Text>
+                    </View>
+                  ) : null}
                 </View>
-              </View>
+              ) : resource === 'users' ? (
+                <View style={s.userCardContent}>
+                  <View style={s.userCardHeader}>
+                    {record.fotoPerfil ? (
+                      <Image source={{ uri: resolveImageUrl(record.fotoPerfil) || record.fotoPerfil }} style={[s.userAvatar, isCurrentUser && s.userAvatarCurrent]} />
+                    ) : (
+                      <View style={[s.userAvatarFallback, { backgroundColor: roleInfo.bg, borderColor: roleInfo.border }, isCurrentUser && s.userAvatarCurrent]}>
+                        <Text style={[s.userAvatarInitial, { color: roleInfo.color }]}>
+                          {(userName[0] || 'U').toUpperCase()}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <Text style={s.userNameText}>{userName}</Text>
+                        {isCurrentUser && (
+                          <View style={s.userCurrentBadge}>
+                            <Text style={s.userCurrentBadgeText}>Tú</Text>
+                          </View>
+                        )}
+                      </View>
+                      <View style={s.userEmailRow}>
+                        <Ionicons name="mail-outline" size={13} color={colors.muted} />
+                        <Text style={s.userEmailText}>{record.correo || 'Sin correo'}</Text>
+                      </View>
+                    </View>
+                    <View style={[s.userRoleBadge, { backgroundColor: roleInfo.badgeBg }]}>
+                      <Ionicons name={roleInfo.icon} size={13} color={roleInfo.color} style={{ marginRight: 4 }} />
+                      <Text style={[s.userRoleText, { color: roleInfo.color }]}>{roleInfo.label}</Text>
+                    </View>
+                  </View>
+
+                  <View style={s.userPillRow}>
+                    {record.creadoEn && (
+                      <View style={s.userPill}>
+                        <Ionicons name="calendar-outline" size={12} color={colors.muted} />
+                        <Text style={s.userPillText}>
+                          Registro: {new Date(record.creadoEn).toLocaleDateString('es-SV', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        </Text>
+                      </View>
+                    )}
+                    {(record.favoritos || []).length > 0 && (
+                      <View style={s.userPill}>
+                        <Ionicons name="heart" size={12} color="#E76F51" />
+                        <Text style={s.userPillText}>{record.favoritos.length} favorito{record.favoritos.length === 1 ? '' : 's'}</Text>
+                      </View>
+                    )}
+                    {record.preferencias?.categoriaPresupuesto && (
+                      <View style={s.userPill}>
+                        <Ionicons name="wallet-outline" size={12} color="#2A9D8F" />
+                        <Text style={s.userPillText}>{record.preferencias.categoriaPresupuesto}</Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {((record.preferencias?.tiposDeViaje || []).length > 0 || (record.preferencias?.intereses || []).length > 0) && (
+                    <View style={s.userPrefRow}>
+                      <Ionicons name="compass-outline" size={12} color={colors.muted} style={{ marginRight: 4 }} />
+                      <Text style={s.userPrefText} numberOfLines={1}>
+                        Intereses: {[...(record.preferencias?.tiposDeViaje || []), ...(record.preferencias?.intereses || [])].slice(0, 4).join(', ')}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              ) : (
+                <View style={s.recordHead}>
+                  <View style={s.recordIcon}><Ionicons name={RESOURCE_ICONS[resource]} size={20} color={colors.primary} /></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.cardTitle}>{recordName(record, resource)}</Text>
+                    <Text style={s.cardDetail} numberOfLines={3}>{describeRecord(record, resource)}</Text>
+                  </View>
+                </View>
+              )}
               {resource === 'destinations' && (record.imagenes || []).length > 0 && (
                 <ScrollView horizontal style={s.recordPhotos}>
                   {record.imagenes.map((uri) => <Image key={uri} source={{ uri: resolveImageUrl(uri) || uri }} style={s.thumbnail} />)}
@@ -927,7 +1114,8 @@ const renderPhotoItem = (uri, onRemove) => {
                 </TouchableOpacity>
               </View>
             </View>
-          ))}
+          );
+        })}
           {hasMore && (
             <Btn title={loading ? 'Cargando…' : 'Cargar más'} kind="ghost" onPress={() => loadRecords(true)} disabled={loading} />
           )}
@@ -941,10 +1129,16 @@ const renderPhotoItem = (uri, onRemove) => {
               <Ionicons name="close" size={24} color={colors.text} />
             </TouchableOpacity>
             <Text style={s.modalTitle}>{editingId
-              ? `Editar ${resource === 'users' ? 'usuario' : RESOURCES.find((item) => item.id === resource)?.label.toLocaleLowerCase()}`
-              : `Nuevo ${resource === 'destinations' ? 'destino' : resource === 'users' ? 'usuario' : RESOURCES.find((item) => item.id === resource)?.label.toLocaleLowerCase()}`}</Text>
+              ? `Editar ${resource === 'users' ? 'usuario' : resource === 'guide_profiles' ? 'perfil de guía' : RESOURCES.find((item) => item.id === resource)?.label.toLocaleLowerCase()}`
+              : `Nuevo ${resource === 'destinations' ? 'destino' : resource === 'users' ? 'usuario' : resource === 'guide_profiles' ? 'perfil de guía' : RESOURCES.find((item) => item.id === resource)?.label.toLocaleLowerCase()}`}</Text>
           </View>
-          <Text style={s.muted}>Completa los campos marcados con *. Agrega cada alojamiento o actividad en su propia fila.</Text>
+          <Text style={s.muted}>
+            {resource === 'destinations'
+              ? 'Completa los campos marcados con *. Agrega cada alojamiento o actividad en su propia fila.'
+              : resource === 'guide_profiles'
+                ? 'Edita los datos profesionales, tarifa, idiomas y cobertura del guía.'
+                : 'Completa los campos marcados con *.'}
+          </Text>
           <ScrollView style={s.formScroll} keyboardShouldPersistTaps="handled">
           {FIELD_DEFS[resource].map((field) => {
             if (field.onlyCreate && editingId) return null;
@@ -966,7 +1160,18 @@ const renderPhotoItem = (uri, onRemove) => {
                     .slice(0, 30)
                     .map((destination) => ({ label: `${destination.nombre} · ${destination.ciudad}`, value: destination._id }))
                   : [];
-            const selectedChoice = choices.find((choice) => String(choice.value) === String(form[field.key]));
+            const selectedChoice = choices.find((choice) => String(choice.value) === String(form[field.key]))
+              || (field.selectGuides || field.selectAccounts
+                ? (() => {
+                    const acc = adminAccounts.find((a) => String(a._id) === String(form[field.key]));
+                    return acc ? { label: `${acc.nombreCompleto} · ${acc.correo}`, value: acc._id } : null;
+                  })()
+                : field.selectDestinations
+                  ? (() => {
+                      const dest = destinations.find((d) => String(d._id) === String(form[field.key]));
+                      return dest ? { label: `${dest.nombre} · ${dest.ciudad}`, value: dest._id } : null;
+                    })()
+                  : null);
             const coordinates = `${Number(form.latitud).toFixed(5)}, ${Number(form.longitud).toFixed(5)}`;
             return (
               <View key={field.key} style={s.field}>
@@ -1160,48 +1365,66 @@ const renderPhotoItem = (uri, onRemove) => {
                     </TouchableOpacity>
                   </View>
                 ) : field.select || field.selectAccounts || field.selectGuides || field.selectDestinations ? (
-                  <View>
-                    <TouchableOpacity
-                      style={s.selectButton}
-                      onPress={() => {
-                        setChoiceSearch((current) => ({ ...current, [field.key]: '' }));
-                        setExpandedChoiceField((current) => current === field.key ? null : field.key);
-                      }}
-                    >
-                      <Text style={selectedChoice ? s.selectValue : s.selectPlaceholder} numberOfLines={2}>
-                        {selectedChoice?.label || 'Selecciona una opción'}
-                      </Text>
-                      <Ionicons name={expandedChoiceField === field.key ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
-                    </TouchableOpacity>
-                    {expandedChoiceField === field.key && (
-                      <View style={s.choicePanel}>
-                        {(field.selectAccounts || field.selectGuides || field.selectDestinations) && (
-                          <TextInput
-                            style={s.fieldInput}
-                            placeholder={field.selectDestinations ? 'Buscar lugar por nombre o ciudad' : field.selectGuides ? 'Buscar guía por nombre o correo' : 'Buscar por nombre o correo'}
-                            value={choiceSearch[field.key] || ''}
-                            onChangeText={(value) => setChoiceSearch((current) => ({ ...current, [field.key]: value }))}
-                          />
-                        )}
-                        <ScrollView nestedScrollEnabled style={s.choiceOptions} keyboardShouldPersistTaps="handled">
-                          {choices.map((option) => (
-                            <TouchableOpacity
-                              key={option.value}
-                              style={s.choiceRow}
-                              onPress={() => {
-                                setForm((current) => ({ ...current, [field.key]: option.value }));
-                                setExpandedChoiceField(null);
-                              }}
-                            >
-                              <Text style={s.choiceText}>{option.label}</Text>
-                              {String(form[field.key]) === String(option.value) && <Ionicons name="checkmark" size={19} color={colors.primary} />}
-                            </TouchableOpacity>
-                          ))}
-                          {choices.length === 0 && <Text style={s.emptyChoices}>No se encontraron opciones.</Text>}
-                        </ScrollView>
+                  resource === 'guide_profiles' && field.key === 'usuarioId' && editingId ? (
+                    <View style={s.fixedGuideCard}>
+                      <Ionicons name="person-circle" size={42} color={colors.primary} />
+                      <View style={{ marginLeft: 12, flex: 1 }}>
+                        <Text style={s.fixedGuideName}>
+                          {editingRecord?.nombreCompleto || editingRecord?.usuarioNombre || selectedChoice?.label?.split(' · ')[0] || 'Guía asignado'}
+                        </Text>
+                        <Text style={s.fixedGuideEmail}>
+                          {editingRecord?.correo || editingRecord?.usuarioCorreo || selectedChoice?.label?.split(' · ')[1] || 'Cuenta vinculada'}
+                        </Text>
                       </View>
-                    )}
-                  </View>
+                      <View style={s.fixedGuideBadge}>
+                        <Ionicons name="shield-checkmark" size={13} color={colors.primary} style={{ marginRight: 4 }} />
+                        <Text style={s.fixedGuideBadgeText}>Guía titular</Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <View>
+                      <TouchableOpacity
+                        style={s.selectButton}
+                        onPress={() => {
+                          setChoiceSearch((current) => ({ ...current, [field.key]: '' }));
+                          setExpandedChoiceField((current) => current === field.key ? null : field.key);
+                        }}
+                      >
+                        <Text style={selectedChoice ? s.selectValue : s.selectPlaceholder} numberOfLines={2}>
+                          {selectedChoice?.label || 'Selecciona una opción'}
+                        </Text>
+                        <Ionicons name={expandedChoiceField === field.key ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+                      </TouchableOpacity>
+                      {expandedChoiceField === field.key && (
+                        <View style={s.choicePanel}>
+                          {(field.selectAccounts || field.selectGuides || field.selectDestinations) && (
+                            <TextInput
+                              style={s.fieldInput}
+                              placeholder={field.selectDestinations ? 'Buscar lugar por nombre o ciudad' : field.selectGuides ? 'Buscar guía por nombre o correo' : 'Buscar por nombre o correo'}
+                              value={choiceSearch[field.key] || ''}
+                              onChangeText={(value) => setChoiceSearch((current) => ({ ...current, [field.key]: value }))}
+                            />
+                          )}
+                          <ScrollView nestedScrollEnabled style={s.choiceOptions} keyboardShouldPersistTaps="handled">
+                            {choices.map((option) => (
+                              <TouchableOpacity
+                                key={option.value}
+                                style={s.choiceRow}
+                                onPress={() => {
+                                  setForm((current) => ({ ...current, [field.key]: option.value }));
+                                  setExpandedChoiceField(null);
+                                }}
+                              >
+                                <Text style={s.choiceText}>{option.label}</Text>
+                                {String(form[field.key]) === String(option.value) && <Ionicons name="checkmark" size={19} color={colors.primary} />}
+                              </TouchableOpacity>
+                            ))}
+                            {choices.length === 0 && <Text style={s.emptyChoices}>No se encontraron opciones.</Text>}
+                          </ScrollView>
+                        </View>
+                      )}
+                    </View>
+                  )
                 ) : (
                   <TextInput
                     style={[s.fieldInput, field.multiline && s.multilineInput]}
@@ -1586,4 +1809,132 @@ const createStyles = () => StyleSheet.create({
   previewLabel: { color: colors.muted, fontSize: 13, fontWeight: '600', marginHorizontal: 16, marginTop: 20, marginBottom: 8 },
   previewExploreCard: { backgroundColor: colors.card, borderRadius: 20, marginHorizontal: 16, overflow: 'hidden', borderWidth: 1, borderColor: colors.border },
   previewExploreImage: { width: '100%', height: 150 },
+  fixedGuideCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 14,
+    padding: 12,
+    marginTop: 4,
+  },
+  fixedGuideName: { fontSize: 16, fontWeight: '700', color: colors.text },
+  fixedGuideEmail: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  fixedGuideBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(42,157,143,0.12)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  fixedGuideBadgeText: { fontSize: 11, fontWeight: '700', color: colors.primary },
+
+  guideCardContent: { paddingBottom: 4 },
+  guideCardHeader: { flexDirection: 'row', alignItems: 'center' },
+  guideAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.border },
+  guideAvatarFallback: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guideAvatarInitial: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  guideNameText: { fontSize: 16, fontWeight: '800', color: colors.text },
+  guideEmailRow: { flexDirection: 'row', alignItems: 'center', marginTop: 3 },
+  guideEmailText: { fontSize: 12, color: colors.muted, marginLeft: 4 },
+  guideStatusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  guideStatusDot: { width: 7, height: 7, borderRadius: 3.5, marginRight: 6 },
+  guideStatusText: { fontSize: 12, fontWeight: '700' },
+  guidePillRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 },
+  guidePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginRight: 6,
+    marginBottom: 4,
+  },
+  guidePillText: { fontSize: 12, color: colors.text, fontWeight: '600', marginLeft: 4 },
+  guideDetailGrid: { marginTop: 6 },
+  guideDetailItem: { flexDirection: 'row', alignItems: 'center', marginTop: 3 },
+  guideDetailLabel: { fontSize: 12, color: colors.text, marginLeft: 5 },
+  guideBioBox: {
+    backgroundColor: colors.bg,
+    borderRadius: 10,
+    padding: 8,
+    marginTop: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.primary,
+  },
+  guideBioText: { fontSize: 12, fontStyle: 'italic', color: colors.muted, lineHeight: 16 },
+
+  userCardContent: { paddingBottom: 4 },
+  userCardHeader: { flexDirection: 'row', alignItems: 'center' },
+  userAvatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.border },
+  userAvatarCurrent: { borderWidth: 2.5, borderColor: colors.primary },
+  userAvatarFallback: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userAvatarInitial: { fontSize: 19, fontWeight: '800' },
+  userNameText: { fontSize: 16, fontWeight: '800', color: colors.text },
+  userCurrentBadge: {
+    backgroundColor: colors.primary,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginLeft: 6,
+  },
+  userCurrentBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
+  userEmailRow: { flexDirection: 'row', alignItems: 'center', marginTop: 3 },
+  userEmailText: { fontSize: 12, color: colors.muted, marginLeft: 4 },
+  userRoleBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  userRoleText: { fontSize: 11, fontWeight: '700' },
+  userPillRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
+  userPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    marginRight: 6,
+    marginTop: 4,
+  },
+  userPillText: { fontSize: 11, color: colors.text, fontWeight: '600', marginLeft: 4 },
+  userPrefRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 6,
+    backgroundColor: colors.bg,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  userPrefText: { fontSize: 11, color: colors.muted },
 });

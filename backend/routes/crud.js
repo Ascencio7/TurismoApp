@@ -175,21 +175,47 @@ async function attachAuthors(records) {
     const author = userMap.get(String(record.usuarioId));
     const guide = userMap.get(String(record.guiaUsuarioId));
     const destination = destMap.get(String(record.destinoId));
-    record.autorNombre = author?.nombreCompleto || 'Viajero';
-    record.turistaNombre = author?.nombreCompleto || 'Viajero';
-    record.turistaCorreo = author?.correo || '';
-    record.turistaFoto = author?.fotoPerfil || '';
+
+    if (author) {
+      record.nombreCompleto = record.nombreCompleto || author.nombreCompleto;
+      record.correo = record.correo || author.correo;
+      record.fotoPerfil = record.fotoPerfil || author.fotoPerfil || '';
+      record.usuarioNombre = author.nombreCompleto;
+      record.usuarioCorreo = author.correo || '';
+      record.usuarioFoto = author.fotoPerfil || '';
+      record.usuarioRol = author.rol || '';
+      record.autorNombre = author.nombreCompleto;
+      record.turistaNombre = author.nombreCompleto;
+      record.turistaCorreo = author.correo || '';
+      record.turistaFoto = author.fotoPerfil || '';
+      if (!record.guiaNombre || author.rol === 'guia') {
+        record.guiaNombre = author.nombreCompleto;
+        record.guiaCorreo = author.correo || '';
+        record.guiaFoto = author.fotoPerfil || '';
+      }
+    } else {
+      record.autorNombre = record.autorNombre || 'Viajero';
+      record.turistaNombre = record.turistaNombre || 'Viajero';
+      record.usuarioNombre = record.usuarioNombre || 'Usuario';
+    }
+
     if (guide) {
       record.guiaNombre = guide.nombreCompleto;
+      record.guiaCorreo = guide.correo || '';
       record.guiaFoto = guide.fotoPerfil || '';
     }
+
     if (destination) {
       record.destinoNombre = destination.nombre;
       record.destinoCiudad = destination.ciudad;
       record.destinoFoto = destination.imagenes?.[0] || '';
     }
+
     for (const reply of record.respuestas || []) {
-      reply.autorNombre = userMap.get(String(reply.usuarioId))?.nombreCompleto || 'Viajero';
+      const replyUser = userMap.get(String(reply.usuarioId));
+      reply.autorNombre = replyUser?.nombreCompleto || 'Viajero';
+      reply.autorCorreo = replyUser?.correo || '';
+      reply.autorFoto = replyUser?.fotoPerfil || '';
     }
   }
   return records;
@@ -208,7 +234,20 @@ async function refreshDestinationRating(destinoId) {
   );
 }
 
-const withAuthors = new Set(['forum_posts', 'reviews', 'custom_tour_requests', 'guide_availability', 'guide_profiles']);
+const withAuthors = new Set([
+  'forum_posts',
+  'reviews',
+  'custom_tour_requests',
+  'guide_availability',
+  'guide_profiles',
+  'bookings',
+  'itineraries',
+  'support_tickets',
+  'events',
+  'tour_services',
+  'notifications',
+  'saved_places',
+]);
 const photoUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
@@ -668,6 +707,7 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
           noCreadoAun: true,
         };
       }
+      await attachAuthors(profile);
       return res.json(profile);
     } catch (error) {
       return handleError(error, res);
@@ -689,6 +729,7 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
         { $set: updates },
         { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
       );
+      await attachAuthors(profile);
       return res.json(profile);
     } catch (error) {
       return handleError(error, res);
