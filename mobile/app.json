@@ -6,6 +6,10 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "backgroundColor": "#005F73",
+    "web": {
+      "name": "Explora",
+      "favicon": "./assets/favicon.png"
+    },
     "plugins": [
       [
         "expo-splash-screen",

@@ -196,7 +196,10 @@ function AppNavigation() {
     },
   };
   return (
-    <NavigationContainer theme={theme}>
+    <NavigationContainer theme={theme}
+       documentTitle={{
+        formatter: () => 'Explora', 
+      }}>
       <StatusBar style="light" />
       <Root />
     </NavigationContainer>
