@@ -44,7 +44,7 @@ const DESTINATION_PHOTOS = [
   {
     regex: /perqu/i,
     urls: [
-      'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80',
+      'https://elsalvador.travel/system/wp-content/uploads/2021/04/10012021-produccio%CC%81n-Perqui%CC%81n-APPEX-7.jpg',
       'https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80'
     ]
   },

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Modal, TouchableOpacity, Alert, Image, TextInput } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
@@ -53,12 +53,23 @@ export default function DestinationScreen({ route, navigation }) {
   const [customBudget, setCustomBudget] = useState('40');
   const [customDetails, setCustomDetails] = useState('');
 
+  // Ref para controlar el scroll de la galería 
+  const galleryRef = useRef(null);
+
   useEffect(() => {
     if (!dest) return;
     navigation.setOptions({ title: dest.name });
     if (hasCoords(dest)) getWeather(dest).then(setWeather);
     else setWeather(null);
   }, [dest?.id]);
+
+  // Reinicia la página al cambiar de destino (por si se reutiliza la pantalla)
+  useEffect(() => {
+    setPage(0);
+    if (galleryRef.current && width > 0) {
+      galleryRef.current.scrollTo({ x: 0, animated: false });
+    }
+  }, [dest?.id, width]);
 
   if (!dest) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}><Text style={s.muted}>Este destino ya no está disponible.</Text></View>;
@@ -72,6 +83,14 @@ export default function DestinationScreen({ route, navigation }) {
   const destinationTours = tourServices.filter((tour) => tour.destId === dest.id && tour.active);
   const canEditPhotos = ['admin', 'guia'].includes(user?.role);
   const images = dest.images || [];
+
+  // Avanza / retrocede a una página concreta de la galería
+  const goToPage = (next) => {
+    if (!width) return;
+    const clamped = Math.max(0, Math.min(next, images.length - 1));
+    galleryRef.current?.scrollTo({ x: clamped * width, animated: true });
+    setPage(clamped);
+  };
 
   const addToTrip = async (itId, day) => {
     setSaving(true);
@@ -202,20 +221,64 @@ export default function DestinationScreen({ route, navigation }) {
       <View style={[s.hero, { backgroundColor: dest.color }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {images.length > 0 && width > 0 ? (
           <ScrollView
-            horizontal pagingEnabled showsHorizontalScrollIndicator={false}
+            ref={galleryRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            decelerationRate="fast"
             onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
-            onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
             scrollEventThrottle={64}
           >
-            {images.map((uri) => <Image key={uri} source={{ uri }} style={{ width, height: HERO_H }} resizeMode="cover" />)}
+            {images.map((uri) => (
+              <Image key={uri} source={{ uri }} style={{ width, height: HERO_H }} resizeMode="cover" />
+            ))}
           </ScrollView>
         ) : (
           <View style={s.heroIcon}><Ionicons name={destIcon(dest)} size={72} color="rgba(255,255,255,.9)" /></View>
         )}
         <View style={s.heroShade} pointerEvents="none" />
+
+        {/* Flechas de navegación (solo si hay más de una imagen) */}
         {images.length > 1 && (
-          <View style={s.dots} pointerEvents="none">
-            {images.map((uri, i) => <View key={uri} style={[s.dot, i === page && s.dotOn]} />)}
+          <>
+            {page > 0 && (
+              <TouchableOpacity
+                style={[s.arrow, s.arrowLeft]}
+                onPress={() => goToPage(page - 1)}
+                accessibilityRole="button"
+                accessibilityLabel="Foto anterior"
+              >
+                <Ionicons name="chevron-back" size={24} color="#fff" />
+              </TouchableOpacity>
+            )}
+            {page < images.length - 1 && (
+              <TouchableOpacity
+                style={[s.arrow, s.arrowRight]}
+                onPress={() => goToPage(page + 1)}
+                accessibilityRole="button"
+                accessibilityLabel="Foto siguiente"
+              >
+                <Ionicons name="chevron-forward" size={24} color="#fff" />
+              </TouchableOpacity>
+            )}
+          </>
+        )}
+
+        {/* Puntos indicadores clicables */}
+        {images.length > 1 && (
+          <View style={s.dots}>
+            {images.map((uri, i) => (
+              <TouchableOpacity
+                key={uri}
+                onPress={() => goToPage(i)}
+                hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Ir a la foto ${i + 1} de ${images.length}`}
+                accessibilityState={{ selected: i === page }}
+              >
+                <View style={[s.dot, i === page && s.dotOn]} />
+              </TouchableOpacity>
+            ))}
           </View>
         )}
       </View>
@@ -252,11 +315,11 @@ export default function DestinationScreen({ route, navigation }) {
         )}
 
         <View style={[s.box, s.inline, { marginTop: 12 }]}>
-        <Ionicons
-  name={weather ? weatherIcon(weather.code) : 'partly-sunny'}
-  size={32}
-  color={colors.accent}
-/>
+          <Ionicons
+            name={weather ? weatherIcon(weather.code) : 'partly-sunny'}
+            size={32}
+            color={colors.accent}
+          />
           <View style={{ marginLeft: 12, flex: 1 }}>
             {weather === undefined && <Text style={s.muted}>Cargando clima…</Text>}
             {weather === null && <Text style={s.muted}>Clima no disponible sin conexión.</Text>}
@@ -270,12 +333,12 @@ export default function DestinationScreen({ route, navigation }) {
         </View>
 
         <Section
-               title={
-                 <>
-                   <Ionicons name="business-outline" color={colors.primary} size={20} /> Dónde dormir
-                 </>
-               }
-             >
+          title={
+            <>
+              <Ionicons name="business-outline" color={colors.primary} size={20} /> Dónde dormir
+            </>
+          }
+        >
           {dest.lodging.length === 0 && <Text style={s.muted}>Aún no hay alojamientos registrados para este destino.</Text>}
           {dest.lodging.map((l) => (
             <View key={l.name} style={[s.box, s.offer]}>
@@ -287,13 +350,14 @@ export default function DestinationScreen({ route, navigation }) {
             </View>
           ))}
         </Section>
+
         <Section
-               title={
-                 <>
-                   <Ionicons name="ticket-outline" color={colors.primary} size={22} /> Qué hacer
-                 </>
-               }
-             >
+          title={
+            <>
+              <Ionicons name="ticket-outline" color={colors.primary} size={22} /> Qué hacer
+            </>
+          }
+        >
           {dest.activities.length === 0 && <Text style={s.muted}>Aún no hay actividades registradas para este destino.</Text>}
           {dest.activities.map((a) => (
             <View key={a.name} style={[s.box, s.offer]}>
@@ -306,13 +370,13 @@ export default function DestinationScreen({ route, navigation }) {
           ))}
         </Section>
 
-         <Section
-               title={
-                 <>
-                   <MaterialCommunityIcons name="party-popper" color={colors.primary} size={22} /> Eventos y festividades
-                 </>
-               }
-             >
+        <Section
+          title={
+            <>
+              <MaterialCommunityIcons name="party-popper" color={colors.primary} size={22} /> Eventos y festividades
+            </>
+          }
+        >
           {destinationEvents.length === 0 && <Text style={s.muted}>No hay eventos publicados para este destino.</Text>}
           {destinationEvents.map((event) => (
             <View key={event.id} style={[s.box, s.eventCard]}>
@@ -330,12 +394,12 @@ export default function DestinationScreen({ route, navigation }) {
         </Section>
 
         <Section
-               title={
-                 <>
-                   <Ionicons name="compass-outline" color={colors.primary} size={22} /> Tours guiados
-                 </>
-               }
-             >
+          title={
+            <>
+              <Ionicons name="compass-outline" color={colors.primary} size={22} /> Tours guiados
+            </>
+          }
+        >
           {destinationTours.length === 0 && <Text style={s.muted}>No hay tours disponibles para este destino.</Text>}
           {destinationTours.map((tour) => (
             <View key={tour.id} style={[s.box, s.offer]}>
@@ -583,6 +647,19 @@ const createStyles = () => StyleSheet.create({
   dots: { position: 'absolute', bottom: 40, alignSelf: 'center', flexDirection: 'row' },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,.55)', marginHorizontal: 3 },
   dotOn: { backgroundColor: colors.card, width: 18 },
+  // Flechas de navegación de la galería
+  arrow: {
+    position: 'absolute',
+    top: HERO_H / 2 - 20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arrowLeft: { left: 10 },
+  arrowRight: { right: 10 },
   infoCard: { backgroundColor: colors.card, marginHorizontal: 16, marginTop: -28, borderRadius: 18, padding: 16, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   name: { fontSize: 24, fontWeight: '800', color: colors.text },
   inline: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
