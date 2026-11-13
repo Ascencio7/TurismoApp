@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Alert, Image, Switch } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert, Image, Switch } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Input from '../components/Input';
+import BottomSheet from '../components/BottomSheet';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp } from '../context/AppContext';
@@ -10,7 +13,7 @@ import { colors } from '../theme';
 function PasswordField({ placeholder, value, onChangeText, visible, onToggle, editable }) {
   return (
     <View style={s.passwordInputWrap}>
-      <TextInput
+      <Input
         style={s.passwordInput}
         placeholder={placeholder}
         value={value}
@@ -48,6 +51,7 @@ function ProfileSection({ title, icon, children }) {
 
 export default function ProfileScreen({ navigation }) {
   s = createStyles();
+  const insets = useSafeAreaInsets();
   const { user, prefs, togglePref, setBudgetPref, favorites, savedPlaces, removeSavedPlace, destinations, logout, changePassword, uploadProfilePhoto, darkMode, toggleDarkMode } = useApp();
   const isAdmin = user?.role === 'admin';
   const isGuide = user?.role === 'guia';
@@ -59,6 +63,7 @@ export default function ProfileScreen({ navigation }) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState(null); // foto elegida, esperando "Guardar"
   const favs = destinations ? destinations.filter((d) => favorites.includes(d.id)) : [];
   // Opciones: las fijas + las que existan en los destinos de Atlas
   const tripTypes = useMemo(() => [...new Set([...TRIP_TYPES, ...destinations.flatMap((d) => d.types)])], [destinations]);
@@ -121,17 +126,29 @@ export default function ProfileScreen({ navigation }) {
     }
   };
 
+  // 1) Elegir la foto (SIN el recortador nativo, que muestra "Cortar" en vez de "Guardar").
   const chooseProfilePhoto = async () => {
-    setPhotoBusy(true);
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
         Alert.alert('Permiso requerido', 'Permite el acceso a tus fotos para elegir una imagen.');
         return;
       }
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.82, allowsEditing: true, aspect: [1, 1] });
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsEditing: false });
       if (result.canceled) return;
-      await uploadProfilePhoto(result.assets[0]);
+      setPendingPhoto(result.assets[0]); // abre la vista previa con el botón "Guardar"
+    } catch (error) {
+      Alert.alert('No se pudo abrir la galería', error.message);
+    }
+  };
+
+  // 2) Guardar de verdad al tocar "Guardar".
+  const savePendingPhoto = async () => {
+    if (!pendingPhoto) return;
+    setPhotoBusy(true);
+    try {
+      await uploadProfilePhoto(pendingPhoto);
+      setPendingPhoto(null);
       Alert.alert('Foto actualizada', 'Tu foto de perfil se guardó correctamente.');
     } catch (error) {
       Alert.alert('No se pudo guardar la foto', error.message);
@@ -160,7 +177,7 @@ export default function ProfileScreen({ navigation }) {
   );
 
   return (
-    <ScrollView style={s.page} contentContainerStyle={s.content}>
+    <ScrollView style={s.page} contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 40 }]}>
       <View style={s.profileHero}>
         <View style={s.profileHeroTop}>
           <View style={{ flex: 1 }}>
@@ -342,6 +359,22 @@ export default function ProfileScreen({ navigation }) {
         </View>
         <Ionicons name="chevron-forward" size={19} color={colors.danger} />
       </TouchableOpacity>
+
+      <BottomSheet visible={!!pendingPhoto} onClose={() => !photoBusy && setPendingPhoto(null)}>
+        <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800', textAlign: 'center' }}>Nueva foto de perfil</Text>
+        <View style={{ alignItems: 'center', marginVertical: 16 }}>
+          {!!pendingPhoto && (
+            <Image
+              source={{ uri: pendingPhoto.uri }}
+              style={{ width: 180, height: 180, borderRadius: 90, backgroundColor: colors.bg, borderWidth: 3, borderColor: colors.primary }}
+              resizeMode="cover"
+            />
+          )}
+        </View>
+        <Btn title={photoBusy ? 'Guardando…' : 'Guardar'} onPress={savePendingPhoto} disabled={photoBusy} />
+        <Btn title="Elegir otra foto" kind="ghost" style={{ marginTop: 8 }} onPress={chooseProfilePhoto} disabled={photoBusy} />
+        <Btn title="Cancelar" kind="ghost" style={{ marginTop: 8 }} onPress={() => setPendingPhoto(null)} disabled={photoBusy} />
+      </BottomSheet>
     </ScrollView>
   );
 }

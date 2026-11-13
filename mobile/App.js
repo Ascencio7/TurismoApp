@@ -5,7 +5,8 @@ import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Image,View } from 'react-native';
+import { ActivityIndicator, Image, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/context/AppContext';
 import { colors } from './src/theme';
 
@@ -56,6 +57,7 @@ function Tabs({ navigation }) {
 
 function Root() {
   const { ready, user } = useApp();
+  const insets = useSafeAreaInsets();
     const [minTime, setMinTime] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setMinTime(true), 2000);
@@ -74,7 +76,7 @@ function Root() {
   );
 }
   return (
-    <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: colors.primary }, headerTintColor: '#fff' }}>
+    <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: colors.primary }, headerTintColor: '#fff', contentStyle: { paddingBottom: insets.bottom } }}>
       {!user ? (
         <Stack.Screen
           name="Auth"
@@ -151,7 +153,7 @@ function Root() {
               headerTintColor: '#fff',
             }}
           />
-          <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+          <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false, contentStyle: { paddingBottom: 0 } }} />
           <Stack.Screen name="Destino" getComponent={() => require('./src/screens/DestinationScreen').default} />
           <Stack.Screen name="Reseñas" getComponent={() => require('./src/screens/ReviewsScreen').default} />
           <Stack.Screen name="Itinerario" getComponent={() => require('./src/screens/ItineraryScreen').default} />
@@ -164,7 +166,7 @@ function Root() {
         </>
       ) : (
         <>
-          <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+          <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false, contentStyle: { paddingBottom: 0 } }} />
           <Stack.Screen name="Destino" getComponent={() => require('./src/screens/DestinationScreen').default} />
           <Stack.Screen name="Reseñas" getComponent={() => require('./src/screens/ReviewsScreen').default} />
           <Stack.Screen name="Itinerario" getComponent={() => require('./src/screens/ItineraryScreen').default} />
@@ -196,20 +198,27 @@ function AppNavigation() {
     },
   };
   return (
-    <NavigationContainer theme={theme}
-       documentTitle={{
-        formatter: () => 'Explora', 
-      }}>
-      <StatusBar style="light" />
-      <Root />
-    </NavigationContainer>
+    <View style={{ flex: 1, alignItems: 'center', backgroundColor: colors.bg }}>
+      {/* En tablet / web el contenido se centra con un ancho máximo; en el teléfono ocupa todo. */}
+      <View style={{ flex: 1, width: '100%', maxWidth: 960 }}>
+        <NavigationContainer theme={theme}
+           documentTitle={{
+            formatter: () => 'Explora',
+          }}>
+          <StatusBar style="light" />
+          <Root />
+        </NavigationContainer>
+      </View>
+    </View>
   );
 }
 
 export default function App() {
   return (
-    <AppProvider>
-      <AppNavigation />
-    </AppProvider>
+    <SafeAreaProvider>
+      <AppProvider>
+        <AppNavigation />
+      </AppProvider>
+    </SafeAreaProvider>
   );
 }

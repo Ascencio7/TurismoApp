@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Modal, TouchableOpacity, Alert, Image, TextInput } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, Image } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { Btn, Stars, Section, Chip, destIcon } from '../components/UI';
+import Input from '../components/Input';
+import BottomSheet from '../components/BottomSheet';
+import BookingModal from '../components/BookingModal';
 import {
   getWeather,
   hasCoords,
@@ -52,6 +55,7 @@ export default function DestinationScreen({ route, navigation }) {
   const [customPeople, setCustomPeople] = useState('2');
   const [customBudget, setCustomBudget] = useState('40');
   const [customDetails, setCustomDetails] = useState('');
+  const [booking, setBooking] = useState(null); // { kind, item } mientras se llena el formulario de reserva
 
   // Ref para controlar el scroll de la galería 
   const galleryRef = useRef(null);
@@ -106,18 +110,19 @@ export default function DestinationScreen({ route, navigation }) {
     }
   };
 
-  const book = (kind, item) =>
-    Alert.alert('Confirmar reserva', `${item.name}\n$${item.price}${kind === 'Alojamiento' ? ' por noche' : ' por persona'}`, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Reservar', onPress: async () => {
-        try {
-          await reserve(dest.id, kind, item);
-          Alert.alert('Reserva registrada', 'La encuentras en Viajes → Mis reservas.');
-        } catch (error) {
-          Alert.alert('No se guardó la reserva', error.message);
-        }
-      } },
-    ]);
+  const book = (kind, item) => setBooking({ kind, item });
+
+  const confirmBooking = async (details) => {
+    const { kind, item } = booking;
+    await reserve(dest.id, kind, item, details);
+    setBooking(null);
+    Alert.alert(
+      'Reserva registrada',
+      kind === 'Tour'
+        ? 'Enviamos tu solicitud al guía. Te avisaremos en Alertas cuando la confirme. La ves en Viajes → Mis reservas.'
+        : 'La encuentras en Viajes → Mis reservas.',
+    );
+  };
 
   const saveToCollection = async () => {
     setSaving(true);
@@ -410,7 +415,7 @@ export default function DestinationScreen({ route, navigation }) {
                 {!!tour.includes.length && <Text style={s.muted}>Incluye: {tour.includes.join(', ')}</Text>}
                 <Text style={s.price}>${tour.price} <Text style={s.muted}>/ persona</Text></Text>
               </View>
-              <Btn title="Reservar" onPress={() => book('Tour', { name: tour.title, price: tour.price })} />
+              <Btn title="Reservar" onPress={() => book('Tour', { name: tour.title, price: tour.price, tourId: tour.id })} />
             </View>
           ))}
           <TouchableOpacity
@@ -440,7 +445,7 @@ export default function DestinationScreen({ route, navigation }) {
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <TextInput
+            <Input
               style={s.input} placeholder="Pega la URL de una imagen (https://…)" value={photoUrl}
               onChangeText={setPhotoUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url"
             />
@@ -449,16 +454,15 @@ export default function DestinationScreen({ route, navigation }) {
         )}
       </View>
 
-      <Modal visible={saveModalVisible} transparent animationType="slide" onRequestClose={() => setSaveModalVisible(false)}>
-        <View style={s.overlay}>
-          <View style={s.sheet}>
+      <BottomSheet visible={saveModalVisible} onClose={() => setSaveModalVisible(false)}>
+        <View>
             <Text style={s.h}>Guardar en una colección</Text>
             {placeSaves.length > 0 && (
               <Text style={s.muted}>
                 Ya está guardado en: {placeSaves.map((place) => place.collection).join(', ')}.
               </Text>
             )}
-            <TextInput
+            <Input
               style={s.input}
               placeholder="Nombre de la colección (por ejemplo: Playas)"
               value={collectionName}
@@ -471,13 +475,11 @@ export default function DestinationScreen({ route, navigation }) {
               <Btn title={saving ? 'Actualizando…' : 'Quitar de todas mis colecciones'} kind="danger" onPress={removeFromSavedPlaces} disabled={saving} style={{ marginTop: 8 }} />
             )}
             <Btn title="Cerrar" kind="ghost" style={{ marginTop: 8 }} onPress={() => setSaveModalVisible(false)} />
-          </View>
         </View>
-      </Modal>
+      </BottomSheet>
 
-      <Modal visible={modal} transparent animationType="slide" onRequestClose={() => setModal(false)}>
-        <View style={s.overlay}>
-          <View style={s.sheet}>
+      <BottomSheet visible={modal} onClose={() => { setModal(false); setSel(null); }}>
+        <View>
             <Text style={s.h}>Agregar a itinerario</Text>
             {!sel ? (
               <>
@@ -505,13 +507,11 @@ export default function DestinationScreen({ route, navigation }) {
               </>
             )}
             <Btn title="Cerrar" kind="ghost" style={{ marginTop: 8 }} onPress={() => { setModal(false); setSel(null); }} />
-          </View>
         </View>
-      </Modal>
+      </BottomSheet>
 
-      <Modal visible={customModalVisible} transparent animationType="slide" onRequestClose={() => setCustomModalVisible(false)}>
-        <View style={s.overlay}>
-          <ScrollView style={[s.sheet, s.dateSheet]} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
+      <BottomSheet visible={customModalVisible} onClose={() => setCustomModalVisible(false)}>
+        <View>
             <Text style={s.h}>Solicitar Guía Personalizado</Text>
             <Text style={s.muted}>
               Envía los datos de tu viaje para que los guías turísticos de {dest.name} puedan revisar y aceptar tu solicitud.
@@ -591,7 +591,7 @@ export default function DestinationScreen({ route, navigation }) {
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
                 <Text style={s.modalLabel}>Personas en tu grupo:</Text>
-                <TextInput
+                <Input
                   style={s.modalField}
                   value={customPeople}
                   onChangeText={(value) => setCustomPeople(nonNegativeNumericInput(value, true))}
@@ -601,7 +601,7 @@ export default function DestinationScreen({ route, navigation }) {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={s.modalLabel}>Presupuesto sugerido ($):</Text>
-                <TextInput
+                <Input
                   style={s.modalField}
                   value={customBudget}
                   onChangeText={(value) => setCustomBudget(nonNegativeNumericInput(value))}
@@ -612,7 +612,7 @@ export default function DestinationScreen({ route, navigation }) {
             </View>
 
             <Text style={s.modalLabel}>¿Qué buscan o qué ruta desean hacer? (opcional):</Text>
-            <TextInput
+            <Input
               style={[s.modalField, { minHeight: 70, textAlignVertical: 'top' }]}
               value={customDetails}
               onChangeText={setCustomDetails}
@@ -632,9 +632,17 @@ export default function DestinationScreen({ route, navigation }) {
               style={{ marginTop: 8 }}
               onPress={() => setCustomModalVisible(false)}
             />
-          </ScrollView>
         </View>
-      </Modal>
+      </BottomSheet>
+
+      <BookingModal
+        visible={!!booking}
+        onClose={() => setBooking(null)}
+        kind={booking?.kind}
+        item={booking?.item}
+        destName={dest.name}
+        onConfirm={confirmBooking}
+      />
     </ScrollView>
   );
 }

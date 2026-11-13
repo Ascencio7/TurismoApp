@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, TextInput, FlatList, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, Image, Alert } from 'react-native';
+import { View, Text, FlatList, ScrollView, StyleSheet, RefreshControl, TouchableOpacity, Image, Alert, useWindowDimensions } from 'react-native';
+import Input from '../components/Input';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
@@ -12,6 +13,8 @@ const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-
 export default function HomeScreen({ navigation }) {
   s = createStyles();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const columns = Math.min(width, 960) >= 600 ? 2 : 1; // responsive: 2 columnas en tablet / web
   const { user, destinations, prefs, favorites, ratingOf, dataSource, refresh, logout } = useApp();
   const [refreshing, setRefreshing] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
@@ -105,7 +108,7 @@ export default function HomeScreen({ navigation }) {
         <View style={s.searchRow}>
           <View style={s.search}>
             <Ionicons name="search" size={19} color={colors.primary} />
-            <TextInput style={s.searchInput} placeholder="Ej. playas, café, montaña" value={q} onChangeText={setQ} placeholderTextColor={colors.muted} />
+            <Input style={s.searchInput} placeholder="Ej. playas, café, montaña" value={q} onChangeText={setQ} placeholderTextColor={colors.muted} />
             {!!q && <Ionicons name="close-circle" size={18} color={colors.muted} onPress={() => setQ('')} />}
           </View>
           <TouchableOpacity style={[s.filterBtn, (showFilters || extraFilters > 0) && s.filterBtnOn]} onPress={() => setShowFilters(!showFilters)}>
@@ -163,6 +166,9 @@ Elige tus preferencias en <Text style={{ color: colors.primary, fontWeight: '700
 
   return (
     <FlatList
+      key={columns}
+      numColumns={columns}
+      columnWrapperStyle={columns > 1 ? { gap: 14 } : undefined}
       style={{ backgroundColor: colors.bg }}
       contentContainerStyle={s.listContent}
       data={results}
@@ -172,7 +178,9 @@ Elige tus preferencias en <Text style={{ color: colors.primary, fontWeight: '700
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       ListEmptyComponent={<Text style={s.hint}>No se encontraron destinos con esos criterios.</Text>}
       renderItem={({ item }) => (
-        <DestinationCard dest={item} rating={ratingOf(item.id, item.rating)} faved={favorites.includes(item.id)} onPress={() => open(item)} />
+        <View style={{ flex: 1 }}>
+          <DestinationCard dest={item} rating={ratingOf(item.id, item.rating)} faved={favorites.includes(item.id)} onPress={() => open(item)} />
+        </View>
       )}
     />
   );

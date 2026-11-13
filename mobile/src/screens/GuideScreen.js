@@ -31,11 +31,12 @@ export default function GuideScreen({ navigation }) {
     user,
     destinations,
     logout,
+    guideInbox,
     customTourRequests,
     guideAvailability,
     guideProfile,
     tourServices,
-    updateCustomTourRequestStatus,
+    updateGuideInboxStatus,
     saveGuideProfile,
     reloadGuideData,
   } = useApp();
@@ -57,8 +58,8 @@ export default function GuideScreen({ navigation }) {
   };
 
   const pendingRequests = useMemo(() => {
-    return (customTourRequests || []).filter((r) => r.status === 'Pendiente');
-  }, [customTourRequests]);
+    return (guideInbox || []).filter((r) => r.status === 'Pendiente');
+  }, [guideInbox]);
 
   const activeTours = useMemo(() => {
     return (tourServices || []).filter((t) => t.active);
@@ -93,7 +94,7 @@ export default function GuideScreen({ navigation }) {
         text: 'Aceptar Tour',
         onPress: async () => {
           try {
-            await updateCustomTourRequestStatus(reqItem.id, 'Aceptado');
+            await updateGuideInboxStatus(reqItem, 'Aceptado');
             Alert.alert('¡Excelente!', 'Has aceptado la solicitud. Se ha notificado al viajero.');
           } catch (err) {
             Alert.alert('Error', err.message);
@@ -111,7 +112,7 @@ export default function GuideScreen({ navigation }) {
         style: 'destructive',
         onPress: async () => {
           try {
-            await updateCustomTourRequestStatus(reqItem.id, 'Rechazado');
+            await updateGuideInboxStatus(reqItem, 'Rechazado');
           } catch (err) {
             Alert.alert('Error', err.message);
           }

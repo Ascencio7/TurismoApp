@@ -5,6 +5,7 @@ import { Btn, Section } from '../components/UI';
 import { FAQ } from '../data/mock';
 import { colors } from '../theme';
 
+import Input from '../components/Input';
 export default function SupportScreen() {
   s = createStyles();
   const { tickets, addTicket } = useApp();
@@ -38,8 +39,8 @@ export default function SupportScreen() {
         ))}
       </Section>
       <Section title="Escríbenos">
-        <TextInput style={s.input} placeholder="Asunto" value={subject} onChangeText={setSubject} />
-        <TextInput style={[s.input, { height: 90, textAlignVertical: 'top' }]} multiline placeholder="Describe tu duda sobre la app o tu viaje" value={text} onChangeText={setText} />
+        <Input style={s.input} placeholder="Asunto" value={subject} onChangeText={setSubject} />
+        <Input style={[s.input, { height: 90, textAlignVertical: 'top' }]} multiline placeholder="Describe tu duda sobre la app o tu viaje" value={text} onChangeText={setText} />
         <Btn title={sending ? 'Enviando…' : 'Enviar'} onPress={send} disabled={sending} />
       </Section>
       <Section title="Mis consultas">

@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { colors } from '../theme';
 
+import Input from '../components/Input';
 const GUIDE_PRIMARY = colors.primary;
 
 const STATUS_FILTERS = ['Todas', 'Pendiente', 'Aceptado', 'Completado', 'Rechazado'];
@@ -21,8 +22,8 @@ const STATUS_FILTERS = ['Todas', 'Pendiente', 'Aceptado', 'Completado', 'Rechaza
 export default function GuideRequestsScreen() {
   s = createStyles();
   const {
-    customTourRequests,
-    updateCustomTourRequestStatus,
+    guideInbox: customTourRequests,
+    updateGuideInboxStatus,
     reloadGuideData,
   } = useApp();
 
@@ -77,7 +78,7 @@ export default function GuideRequestsScreen() {
           onPress: async () => {
             setProcessingId(reqItem.id);
             try {
-              await updateCustomTourRequestStatus(reqItem.id, newStatus);
+              await updateGuideInboxStatus(reqItem, newStatus);
               Alert.alert('Éxito', `La solicitud ha sido marcada como: ${newStatus}.`);
             } catch (err) {
               Alert.alert('Error', err.message || 'No se pudo actualizar el estado.');
@@ -110,7 +111,7 @@ export default function GuideRequestsScreen() {
       {/* Buscador */}
       <View style={s.searchContainer}>
         <Ionicons name="search" size={18} color="#9CA3AF" style={s.searchIcon} />
-        <TextInput
+        <Input
           style={s.searchInput}
           placeholder="Buscar por cliente, destino o requerimiento..."
           value={search}
@@ -191,6 +192,10 @@ export default function GuideRequestsScreen() {
                   </View>
                 </View>
 
+                <Text style={{ color: GUIDE_PRIMARY, fontSize: 11, fontWeight: '800', marginTop: 8 }}>
+                  {item.source === 'booking' ? 'RESERVA DE TU TOUR' : 'TOUR PERSONALIZADO'}
+                </Text>
+
                 {/* Destino y Presupuesto */}
                 <View style={s.cardDestRow}>
                   <View style={{ flex: 1 }}>
@@ -244,7 +249,7 @@ export default function GuideRequestsScreen() {
                         disabled={isProcessing}
                       >
                         <Ionicons name="checkmark-circle-outline" size={18} color="#fff" />
-                        <Text style={s.btnActionText}>Aceptar Tour</Text>
+                        <Text style={s.btnActionText}>{item.source === 'booking' ? 'Confirmar reserva' : 'Aceptar Tour'}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[s.btnAction, s.btnReject, isProcessing && { opacity: 0.6 }]}
@@ -259,6 +264,7 @@ export default function GuideRequestsScreen() {
 
                   {item.status === 'Aceptado' && (
                     <>
+                      {item.source !== 'booking' && (
                       <TouchableOpacity
                         style={[s.btnAction, s.btnComplete, isProcessing && { opacity: 0.6 }]}
                         onPress={() => handleUpdateStatus(item, 'Completado')}
@@ -267,6 +273,7 @@ export default function GuideRequestsScreen() {
                         <Ionicons name="ribbon-outline" size={18} color="#fff" />
                         <Text style={s.btnActionText}>Marcar como Completado</Text>
                       </TouchableOpacity>
+                      )}
                       <TouchableOpacity
                         style={[s.btnAction, s.btnCancelAccept, isProcessing && { opacity: 0.6 }]}
                         onPress={() => handleUpdateStatus(item, 'Rechazado')}

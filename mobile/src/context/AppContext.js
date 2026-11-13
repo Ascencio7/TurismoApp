@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert } from 'react-native';
 import { API_BASE_URL, addForumReply, crud, getDestinations, getMe, isObjectId, request, uploadImage, resolveImageUrl } from '../services/api';
@@ -49,6 +49,11 @@ const mapReview = (review) => ({
   budget: review.tipoPresupuesto === 'Moderado' ? 'Medio' : review.tipoPresupuesto,
   pros: (review.pros || []).join(', '),
   cons: (review.contras || []).join(', '),
+  prosList: review.pros || [],
+  consList: review.contras || [],
+  photos: (review.fotos || []).map((url) => resolveImageUrl(url) || url),
+  title: review.titulo || '',
+  date: review.creadoEn,
   text: review.comentario || '',
 });
 
@@ -63,11 +68,23 @@ const mapItinerary = (itinerary) => ({
 const mapBooking = (booking) => ({
   id: objectId(booking._id),
   destId: objectId(booking.destinoId),
+  destName: booking.destinoNombre || '',
+  destCity: booking.destinoCiudad || '',
   kind: booking.tipo,
   name: booking.titulo,
-  price: booking.precioTotal,
+  price: Number(booking.precioTotal) || 0,
   date: new Date(booking.fechaInicio).toISOString().slice(0, 10),
+  endDate: booking.fechaFin ? new Date(booking.fechaFin).toISOString().slice(0, 10) : null,
+  people: Number(booking.cantidadPersonas) || 1,
+  notes: booking.notas || '',
+  tourId: objectId(booking.tourId),
+  guideUserId: objectId(booking.guiaUsuarioId),
+  guideName: booking.guiaUsuarioId ? (booking.guiaNombre || '') : '',
+  touristName: booking.turistaNombre || 'Turista',
+  touristEmail: booking.turistaCorreo || '',
+  touristPhoto: booking.turistaFoto || '',
   status: booking.estado,
+  createdAt: booking.creadoEn,
 });
 
 const mapTicket = (ticket) => ({
@@ -184,8 +201,9 @@ const toReviewPayload = (review) => ({
   tipoViajero: ({ Parejas: 'Pareja', Familias: 'Familia', Mochileros: 'Mochilero' })[review.traveler] || review.traveler,
   temporada: `Temporada ${review.season}`,
   tipoPresupuesto: review.budget === 'Medio' ? 'Moderado' : review.budget,
-  pros: review.pros ? review.pros.split(',').map((item) => item.trim()).filter(Boolean) : [],
-  contras: review.cons ? review.cons.split(',').map((item) => item.trim()).filter(Boolean) : [],
+  pros: Array.isArray(review.prosList) ? review.prosList : (review.pros ? review.pros.split(',').map((item) => item.trim()).filter(Boolean) : []),
+  contras: Array.isArray(review.consList) ? review.consList : (review.cons ? review.cons.split(',').map((item) => item.trim()).filter(Boolean) : []),
+  fotos: review.photos || [],
 });
 
 export function AppProvider({ children }) {
@@ -208,6 +226,7 @@ export function AppProvider({ children }) {
   const [customTourRequests, setCustomTourRequests] = useState([]);
   const [guideAvailability, setGuideAvailability] = useState([]);
   const [guideProfile, setGuideProfile] = useState(null);
+  const [guideBookings, setGuideBookings] = useState([]); // reservas de tours que los turistas hicieron al guía
   // Copia siempre actualizada de los itinerarios: evita guardar sobre una versión vieja
   // (p. ej. crear itinerario y agregar el destino en el mismo toque).
   const itinerariesRef = useRef([]);
@@ -217,12 +236,12 @@ export function AppProvider({ children }) {
     setItineraries(next);
   };
 
-  const loadCloudData = async (token, legacyFavorites = user?.favorites || []) => {
+  const loadCloudData = async (token, legacyFavorites = user?.favorites || [], role = user?.role) => {
     const resources = [
       ['forum_posts', setPosts, (records) => records.map(mapPost)],
       ['reviews', setReviews, (records) => records.map(mapReview)],
       ['itineraries', setItinerariesSync, (records) => records.map(mapItinerary)],
-      ['bookings', setReservations, (records) => records.filter((record) => record.estado !== 'Cancelado').map(mapBooking)],
+      ['bookings', setReservations, (records) => records.map(mapBooking)],
       ['support_tickets', setTickets, (records) => records.map(mapTicket)],
       ['events', setEvents, (records) => records.map(mapEvent)],
       ['tour_services', setTourServices, (records) => records.map(mapTourService)],
@@ -238,6 +257,14 @@ export function AppProvider({ children }) {
         console.warn(`No se pudo cargar ${resource} desde Atlas:`, error.message);
       }
     }));
+    if (role === 'guia') {
+      try {
+        const assigned = await crud('bookings', token).list('?comoGuia=true');
+        setGuideBookings(assigned.map(mapBooking));
+      } catch (error) {
+        console.warn('No se pudieron cargar las reservas del guía:', error.message);
+      }
+    }
     try {
       const myProfile = await request('/guide_profiles/me', {}, token);
       if (myProfile) setGuideProfile(mapGuideProfile(myProfile));
@@ -293,7 +320,7 @@ export function AppProvider({ children }) {
 
   const refresh = async () => {
     const token = await AsyncStorage.getItem('token');
-    await Promise.all([loadDestinations(), token ? loadCloudData(token, user?.favorites || []) : null]);
+    await Promise.all([loadDestinations(), token ? loadCloudData(token, user?.favorites || [], user?.role) : null]);
   };
 
   useEffect(() => {
@@ -318,7 +345,7 @@ export function AppProvider({ children }) {
                 token = null;
               }
             }
-            if (token) await Promise.all([loadCloudData(token, profile.favorites || []), loadDestinations()]);
+            if (token) await Promise.all([loadCloudData(token, profile.favorites || [], profile.role), loadDestinations()]);
             else await loadDestinations();
           } else {
             await loadDestinations();
@@ -367,7 +394,7 @@ export function AppProvider({ children }) {
 
       await AsyncStorage.setItem('token', data.token);
       await applyUser(data.user);
-      await loadCloudData(data.token, data.user.favorites || []);
+      await loadCloudData(data.token, data.user.favorites || [], data.user.role);
       return null;
     } catch (err) {
       console.error('Error en register:', err);
@@ -393,7 +420,7 @@ export function AppProvider({ children }) {
 
       await AsyncStorage.setItem('token', data.token);
       await applyUser(data.user);
-      await loadCloudData(data.token, data.user.favorites || []);
+      await loadCloudData(data.token, data.user.favorites || [], data.user.role);
       return null;
     } catch (err) {
       console.error('Error en login:', err);
@@ -439,6 +466,8 @@ export function AppProvider({ children }) {
     setTourServices([]);
     setNotifications([]);
     setSavedPlaces([]);
+    setGuideBookings([]);
+    setCustomTourRequests([]);
   };
 
   const toggleDarkMode = async () => {
@@ -595,26 +624,33 @@ const deleteAllNotifications = useCallback(async () => {
   const addToDay = (id, day, destId) => { assertSavable(destId); return updateItinerary(id, (itinerary) => ({ ...itinerary, days: itinerary.days.map((items, index) => index === day ? [...items, destId] : items) })); };
   const removeFromDay = (id, day, itemIndex) => updateItinerary(id, (itinerary) => ({ ...itinerary, days: itinerary.days.map((items, index) => index === day ? items.filter((_, currentIndex) => currentIndex !== itemIndex) : items) }));
 
-  const reserve = async (destId, kind, item) => {
+  // details = { start: 'YYYY-MM-DD', end?: 'YYYY-MM-DD', people, notes, total }
+  const reserve = async (destId, kind, item, details = {}) => {
     assertSavable(destId);
     const token = await AsyncStorage.getItem('token');
+    const day = (value) => new Date(`${value}T12:00:00`).toISOString();
     const record = await crud('bookings', token).create({
       destinoId: destId,
       tipo: kind,
       titulo: item.name,
-      fechaInicio: new Date().toISOString(),
-      precioTotal: item.price,
+      tourId: item.tourId || undefined,
+      fechaInicio: details.start ? day(details.start) : new Date().toISOString(),
+      fechaFin: details.end ? day(details.end) : undefined,
+      cantidadPersonas: details.people || 1,
+      notas: details.notes || '',
+      precioTotal: details.total ?? item.price,
       estado: 'Pendiente',
     });
     const booking = mapBooking(record);
-    setReservations((items) => [...items, booking]);
+    setReservations((items) => [booking, ...items]);
     return booking;
   };
 
+  // La reserva no se borra: queda como "Cancelado" para que el turista vea el historial.
   const cancelReservation = async (id) => {
     const token = await AsyncStorage.getItem('token');
     await crud('bookings', token).update(id, { estado: 'Cancelado' });
-    setReservations((items) => items.filter((item) => item.id !== id));
+    setReservations((items) => items.map((item) => (item.id === id ? { ...item, status: 'Cancelado' } : item)));
   };
 
   const saveTourService = async (data, id) => {
@@ -647,6 +683,13 @@ const deleteAllNotifications = useCallback(async () => {
     const token = await AsyncStorage.getItem('token');
     await crud('reviews', token).remove(id);
     setReviews((items) => items.filter((item) => item.id !== id));
+  };
+
+  // Sube una foto de reseña y devuelve su URL (se guarda luego en review.photos).
+  const uploadReviewPhoto = async (asset) => {
+    const token = await AsyncStorage.getItem('token');
+    const result = await uploadImage('/review_photos', asset, token);
+    return resolveImageUrl(result.url) || result.url;
   };
 
   const addPost = async (title, text) => {
@@ -722,11 +765,13 @@ const deleteAllNotifications = useCallback(async () => {
     const token = await AsyncStorage.getItem('token');
     if (!token) return;
     try {
-      const [reqRecords, availRecords, profRecord] = await Promise.all([
+      const [reqRecords, availRecords, profRecord, assigned] = await Promise.all([
         crud('custom_tour_requests', token).list(),
         crud('guide_availability', token).list(),
         request('/guide_profiles/me', {}, token).catch(() => null),
+        crud('bookings', token).list('?comoGuia=true').catch(() => null),
       ]);
+      if (assigned) setGuideBookings(assigned.map(mapBooking));
       setCustomTourRequests(reqRecords.map(mapTourRequest));
       setGuideAvailability(availRecords.map(mapAvailability));
       if (profRecord) setGuideProfile(mapGuideProfile(profRecord));
@@ -734,6 +779,54 @@ const deleteAllNotifications = useCallback(async () => {
       console.warn('Error al recargar datos de guía:', e.message);
     }
   };
+
+  // Bandeja unificada del guía: tours personalizados + reservas de sus tours.
+  const guideInbox = useMemo(() => {
+    const statusMap = { Pendiente: 'Pendiente', Confirmado: 'Aceptado', Cancelado: 'Rechazado' };
+    const fromBookings = guideBookings.map((b) => ({
+      id: b.id,
+      source: 'booking',
+      touristName: b.touristName,
+      touristEmail: b.touristEmail,
+      touristPhoto: b.touristPhoto,
+      destId: b.destId,
+      destName: b.destName,
+      destCity: b.destCity,
+      requirements: `Reserva del tour "${b.name}"${b.notes ? ` · ${b.notes}` : ''}`,
+      proposedDate: `${b.date}T12:00:00`, // mediodía local: evita que se muestre el día anterior
+      endDate: b.endDate,
+      peopleCount: b.people,
+      offeredBudget: b.price,
+      status: statusMap[b.status] || b.status,
+      createdAt: b.createdAt,
+    }));
+    const fromCustom = customTourRequests.map((r) => ({ ...r, source: 'custom' }));
+    return [...fromBookings, ...fromCustom].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  }, [guideBookings, customTourRequests]);
+
+  const updateGuideInboxStatus = async (item, status) => {
+    if (item.source !== 'booking') return updateCustomTourRequestStatus(item.id, status);
+    const estado = { Aceptado: 'Confirmado', Rechazado: 'Cancelado' }[status];
+    if (!estado) throw new Error('Las reservas de tours solo se pueden confirmar o rechazar.');
+    const token = await AsyncStorage.getItem('token');
+    const record = await crud('bookings', token).update(item.id, { estado });
+    setGuideBookings((items) => items.map((b) => (b.id === item.id ? { ...b, status: record.estado } : b)));
+    return record;
+  };
+
+  // Cada 30 s revisa alertas nuevas (y, si eres guía, solicitudes/reservas nuevas).
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    const timer = setInterval(async () => {
+      try {
+        await refreshNotifications();
+        if (user.role === 'guia') await reloadGuideData();
+      } catch {
+        // sin conexión: se reintenta en el siguiente ciclo
+      }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [user?.id, user?.role]);
 
   const ratingOf = useCallback((destId, base) => {
     const rs = reviews.filter((r) => r.destId === destId);
@@ -746,7 +839,7 @@ const deleteAllNotifications = useCallback(async () => {
       register, login, changePassword, uploadProfilePhoto, logout, toggleFav, togglePref, setBudgetPref, addDestinationPhoto, removeDestinationPhoto, addItinerary, removeItinerary, addDay, addToDay, removeFromDay,
       reserve, cancelReservation, saveTourService, deleteTourService, addReview, removeReview, addPost, updatePost, removePost, replyPost, addTicket, ratingOf,
       events, tourServices, notifications, savedPlaces, savePlace, removeSavedPlace, removeSavedPlaces, markNotificationRead, refreshNotifications, deleteNotification, deleteAllNotifications,
-      customTourRequests, guideAvailability, guideProfile, addCustomTourRequest, updateCustomTourRequestStatus, addGuideAvailability, deleteGuideAvailability, saveGuideProfile, reloadGuideData,
+      customTourRequests, guideBookings, guideInbox, updateGuideInboxStatus, uploadReviewPhoto, guideAvailability, guideProfile, addCustomTourRequest, updateCustomTourRequestStatus, addGuideAvailability, deleteGuideAvailability, saveGuideProfile, reloadGuideData,
     }}>
       {children}
     </Ctx.Provider>

@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
-import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { Btn, Section } from '../components/UI';
 import { colors } from '../theme';
+import Input from '../components/Input';
 import { nonNegativeNumericInput } from '../utils/numericInput';
 
 const emptyForm = { destinoId: '', titulo: '', descripcion: '', duracionHoras: '1', precioPorPersona: '', incluye: '', activo: true };
 
 export default function GuideToursScreen() {
   s = createStyles();
+  const insets = useSafeAreaInsets();
   const { destinations, tourServices, saveTourService, deleteTourService } = useApp();
   const [formVisible, setFormVisible] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -117,7 +120,7 @@ export default function GuideToursScreen() {
       </ScrollView>
 
       <Modal visible={formVisible} animationType="slide" onRequestClose={() => setFormVisible(false)}>
-        <ScrollView style={s.page} contentContainerStyle={s.modalContent} keyboardShouldPersistTaps="handled">
+        <ScrollView style={s.page} contentContainerStyle={[s.modalContent, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 48 }]} keyboardShouldPersistTaps="handled">
           <Text style={s.modalTitle}>{editingId ? 'Editar tour' : 'Publicar un tour'}</Text>
           <Text style={s.label}>Destino</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -132,21 +135,21 @@ export default function GuideToursScreen() {
             ))}
           </ScrollView>
           <Text style={s.label}>Nombre del tour</Text>
-          <TextInput style={s.input} value={form.titulo} onChangeText={(titulo) => setForm((current) => ({ ...current, titulo }))} placeholder="Ej. Caminata guiada al volcán" />
+          <Input style={s.input} value={form.titulo} onChangeText={(titulo) => setForm((current) => ({ ...current, titulo }))} placeholder="Ej. Caminata guiada al volcán" />
           <Text style={s.label}>Descripción</Text>
-          <TextInput style={[s.input, s.multiline]} value={form.descripcion} onChangeText={(descripcion) => setForm((current) => ({ ...current, descripcion }))} placeholder="Describe el recorrido" multiline />
+          <Input style={[s.input, s.multiline]} value={form.descripcion} onChangeText={(descripcion) => setForm((current) => ({ ...current, descripcion }))} placeholder="Describe el recorrido" multiline />
           <View style={s.numberRow}>
             <View style={{ flex: 1 }}>
               <Text style={s.label}>Duración (horas)</Text>
-              <TextInput style={s.input} value={form.duracionHoras} onChangeText={(duracionHoras) => setForm((current) => ({ ...current, duracionHoras: nonNegativeNumericInput(duracionHoras) }))} keyboardType="decimal-pad" />
+              <Input style={s.input} value={form.duracionHoras} onChangeText={(duracionHoras) => setForm((current) => ({ ...current, duracionHoras: nonNegativeNumericInput(duracionHoras) }))} keyboardType="decimal-pad" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.label}>Precio por persona ($)</Text>
-              <TextInput style={s.input} value={form.precioPorPersona} onChangeText={(precioPorPersona) => setForm((current) => ({ ...current, precioPorPersona: nonNegativeNumericInput(precioPorPersona) }))} keyboardType="decimal-pad" />
+              <Input style={s.input} value={form.precioPorPersona} onChangeText={(precioPorPersona) => setForm((current) => ({ ...current, precioPorPersona: nonNegativeNumericInput(precioPorPersona) }))} keyboardType="decimal-pad" />
             </View>
           </View>
           <Text style={s.label}>¿Qué incluye? (separa los elementos con comas)</Text>
-          <TextInput style={s.input} value={form.incluye} onChangeText={(incluye) => setForm((current) => ({ ...current, incluye }))} placeholder="Guía, entrada, hidratación" />
+          <Input style={s.input} value={form.incluye} onChangeText={(incluye) => setForm((current) => ({ ...current, incluye }))} placeholder="Guía, entrada, hidratación" />
           <TouchableOpacity style={s.activeToggle} onPress={() => setForm((current) => ({ ...current, activo: !current.activo }))} accessibilityRole="switch" accessibilityState={{ checked: form.activo }}>
             <Ionicons name={form.activo ? 'checkbox' : 'square-outline'} size={22} color={colors.primary} />
             <Text style={s.activeText}>Disponible para reservar</Text>

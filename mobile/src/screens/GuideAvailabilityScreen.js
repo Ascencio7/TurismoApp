@@ -15,6 +15,7 @@ import { useApp } from '../context/AppContext';
 import { Btn } from '../components/UI';
 import { colors } from '../theme';
 
+import Input from '../components/Input';
 const GUIDE_PRIMARY = colors.primary;
 
 const STATUS_OPTIONS = [
@@ -290,7 +291,7 @@ export default function GuideAvailabilityScreen() {
       {/* Modal para Agregar o Modificar Fecha */}
       <Modal visible={modalVisible} transparent animationType="fade" onRequestClose={() => setModalVisible(false)}>
         <View style={s.modalOverlay}>
-          <View style={s.modalBox}>
+          <ScrollView style={s.modalBox} contentContainerStyle={{ paddingBottom: 6 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>Programar Fecha</Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>
@@ -325,7 +326,7 @@ export default function GuideAvailabilityScreen() {
             </View>
 
             <Text style={s.fieldLabel}>Notas o motivo (opcional):</Text>
-            <TextInput
+            <Input
               style={s.modalInput}
               placeholder="Ej. Tour privado al volcán, día de descanso, etc."
               value={notes}
@@ -344,7 +345,7 @@ export default function GuideAvailabilityScreen() {
                 style={{ flex: 1.4, backgroundColor: GUIDE_PRIMARY }}
               />
             </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
     </View>
@@ -491,6 +492,8 @@ const createStyles = () => StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: 20,
     padding: 18,
+    maxHeight: '90%',
+    flexGrow: 0,
   },
   modalHeader: {
     flexDirection: 'row',

@@ -9,6 +9,7 @@ import { crud, request, uploadImage, resolveImageUrl } from '../services/api';
 import { useApp } from '../context/AppContext';
 import LeafletMap from '../components/LeafletMap';
 import { colors } from '../theme';
+import Input from '../components/Input';
 import { exportResourceData, RESOURCE_TITLES } from '../services/reportService';
 import { nonNegativeNumericInput } from '../utils/numericInput';
 const SCREEN_W = Dimensions.get('window').width;
@@ -878,7 +879,7 @@ const renderPhotoItem = (uri, onRemove) => {
               </TouchableOpacity>
             </View>
           </View>
-          <TextInput
+          <Input
             style={s.search}
             placeholder={resource === 'users' ? 'Buscar por nombre, correo o tipo de cuenta' : resource === 'destinations' ? 'Buscar por nombre, ciudad o país' : 'Buscar por nombre o contenido'}
             value={filter}
@@ -1204,7 +1205,7 @@ const renderPhotoItem = (uri, onRemove) => {
                   <View style={s.offerList}>
                     {(form[field.key] || []).map((offer, index) => (
                       <View key={`${field.key}-${index}`} style={s.offerRow}>
-                        <TextInput
+                        <Input
                           style={[s.fieldInput, s.offerNameInput]}
                           placeholder={field.offerList === 'alojamientos' ? 'Nombre del alojamiento' : 'Nombre de la actividad'}
                           value={offer.nombre}
@@ -1213,7 +1214,7 @@ const renderPhotoItem = (uri, onRemove) => {
                             [field.key]: current[field.key].map((entry, entryIndex) => entryIndex === index ? { ...entry, nombre: value } : entry),
                           }))}
                         />
-                        <TextInput
+                        <Input
                           style={[s.fieldInput, s.offerPriceInput]}
                           placeholder="Precio $"
                           value={offer.precio}
@@ -1260,7 +1261,7 @@ const renderPhotoItem = (uri, onRemove) => {
                         <Ionicons name="calendar-outline" size={20} color={colors.primary} />
                       </TouchableOpacity>
                       {field.dateTime && (
-                        <TextInput
+                        <Input
                           style={s.timeInput}
                           value={/\d{2}:\d{2}/.exec(String(form[field.key] || ''))?.[0] || ''}
                           onChangeText={(time) => setForm((current) => {
@@ -1343,7 +1344,7 @@ const renderPhotoItem = (uri, onRemove) => {
                   </View>
                 ) : field.secure ? (
                   <View style={s.passwordInputRow}>
-                    <TextInput
+                    <Input
                       style={[s.fieldInput, s.passwordInput]}
                       placeholder={field.placeholder || field.label}
                       value={form[field.key] || ''}
@@ -1398,7 +1399,7 @@ const renderPhotoItem = (uri, onRemove) => {
                       {expandedChoiceField === field.key && (
                         <View style={s.choicePanel}>
                           {(field.selectAccounts || field.selectGuides || field.selectDestinations) && (
-                            <TextInput
+                            <Input
                               style={s.fieldInput}
                               placeholder={field.selectDestinations ? 'Buscar lugar por nombre o ciudad' : field.selectGuides ? 'Buscar guía por nombre o correo' : 'Buscar por nombre o correo'}
                               value={choiceSearch[field.key] || ''}
@@ -1426,7 +1427,7 @@ const renderPhotoItem = (uri, onRemove) => {
                     </View>
                   )
                 ) : (
-                  <TextInput
+                  <Input
                     style={[s.fieldInput, field.multiline && s.multilineInput]}
                     placeholder={field.placeholder || field.label}
                     value={form[field.key] || ''}

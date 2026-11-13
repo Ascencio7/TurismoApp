@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { Btn } from '../components/UI';
 import { colors } from '../theme';
 
+import Input from '../components/Input';
 export default function ForumScreen() {
   s = createStyles();
   const { posts, addPost, updatePost, removePost, replyPost, user } = useApp();
@@ -53,8 +54,8 @@ export default function ForumScreen() {
       ListHeaderComponent={
         <View style={s.card}>
           <Text style={s.bold}>{editing ? '✏️ Editando tu publicación' : 'Comparte con otros viajeros'}</Text>
-          <TextInput style={s.input} placeholder="Título" value={title} onChangeText={setTitle} />
-          <TextInput style={[s.input, { height: 70, textAlignVertical: 'top' }]} multiline placeholder="Escribe tu experiencia o consejo" value={text} onChangeText={setText} />
+          <Input style={s.input} placeholder="Título" value={title} onChangeText={setTitle} />
+          <Input style={[s.input, { height: 70, textAlignVertical: 'top' }]} multiline placeholder="Escribe tu experiencia o consejo" value={text} onChangeText={setText} />
           <Btn title={saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Publicar'} onPress={publish} disabled={saving} />
           {!!editing && <Btn title="Cancelar edición" kind="ghost" style={{ marginTop: 8 }} onPress={cancelEdit} />}
         </View>
@@ -76,7 +77,7 @@ export default function ForumScreen() {
           {open === p.id && (
             <View style={{ marginTop: 10 }}>
               {p.replies.map((r) => <Text key={r.id} style={s.reply}><Text style={s.bold}>{r.user}: </Text>{r.text}</Text>)}
-              <TextInput style={s.input} placeholder="Escribe una respuesta" value={reply} onChangeText={setReply} />
+              <Input style={s.input} placeholder="Escribe una respuesta" value={reply} onChangeText={setReply} />
               <Btn title="Responder" kind="ghost" onPress={async () => {
                 if (!reply.trim()) return;
                 setSaving(true);

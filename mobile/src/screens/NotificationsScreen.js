@@ -15,6 +15,7 @@ const iconForType = (type) => ({
 export default function NotificationsScreen({ navigation }) {
   s = createStyles();
   const {
+    user,
     notifications,
     markNotificationRead,
     refreshNotifications,
@@ -59,10 +60,13 @@ export default function NotificationsScreen({ navigation }) {
     setOpeningId(notification.id);
     try {
       if (!notification.read) await markNotificationRead(notification.id);
+      const isGuide = user?.role === 'guia';
       const bookingMatch = notification.actionLink.match(/^\/bookings(?:\/|$)/);
+      const requestMatch = notification.actionLink.match(/^\/custom_tour_requests(?:\/|$)/);
       const forumMatch = notification.actionLink.match(/^\/forum_posts(?:\/|$)/);
       const destinationMatch = notification.actionLink.match(/^\/destinations\/([a-f0-9]{24})$/i);
-      if (bookingMatch) navigation.navigate('Viajes');
+      if (isGuide && (bookingMatch || requestMatch)) navigation.getParent()?.navigate('GuideRequests');
+      else if (bookingMatch) navigation.navigate('Viajes');
       else if (forumMatch) navigation.navigate('Foro');
       else if (destinationMatch) navigation.getParent()?.navigate('Destino', { id: destinationMatch[1] });
     } catch (error) {

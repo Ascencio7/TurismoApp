@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { Btn } from '../components/UI';
 import { colors } from '../theme';
+import Input from '../components/Input';
 import { nonNegativeNumericInput } from '../utils/numericInput';
 
 const GUIDE_PRIMARY = colors.primary;
@@ -171,7 +172,7 @@ export default function GuideProfileScreen({ navigation }) {
           <Text style={s.sectionTitle}>1. Licencia y Tarifas</Text>
 
           <Text style={s.label}>N° de Licencia / Carnet Oficial *</Text>
-          <TextInput
+          <Input
             style={s.input}
             placeholder="Ej. MITUR-GT-2024-089"
             value={licencia}
@@ -182,7 +183,7 @@ export default function GuideProfileScreen({ navigation }) {
           <View style={s.rowTwo}>
             <View style={{ flex: 1 }}>
               <Text style={s.label}>Años de experiencia</Text>
-              <TextInput
+              <Input
                 style={s.input}
                 placeholder="Ej. 4"
                 value={experiencia}
@@ -193,7 +194,7 @@ export default function GuideProfileScreen({ navigation }) {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.label}>Tarifa base ($ USD / hora)</Text>
-              <TextInput
+              <Input
                 style={s.input}
                 placeholder="Ej. 20"
                 value={tarifa}
@@ -243,7 +244,7 @@ export default function GuideProfileScreen({ navigation }) {
           </View>
 
           <View style={s.addCustomLangRow}>
-            <TextInput
+            <Input
               style={[s.input, { flex: 1 }]}
               placeholder="Otro idioma..."
               value={otroIdioma}
@@ -293,7 +294,7 @@ export default function GuideProfileScreen({ navigation }) {
             Cuéntale a los viajeros sobre tu experiencia, rutas favoritas y tipo de turismo (senderismo, volcanes, aviturismo, arqueología, surf):
           </Text>
 
-          <TextInput
+          <Input
             style={[s.input, s.multilineInput]}
             placeholder="Ej. Guía certificado con 5 años guiando ascensos en el Volcán de Santa Ana y la Ruta de las Flores. Especialista en flora nativa y fotografía de naturaleza..."
             value={biografia}
