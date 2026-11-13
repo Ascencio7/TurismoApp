@@ -56,6 +56,7 @@ const DOUBLE_FIELDS = {
 const INT_FIELDS = {
   custom_tour_requests: ['cantidadPersonas'],
   guide_profiles: ['experienciaAnos'],
+  bookings: ['cantidadPersonas'],
 };
 const userCollection = () => mongoose.connection.db.collection('users');
 
@@ -312,6 +313,36 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
     }
   }
 
+  async function notifyGuides({ title, message, type, actionLink = '' }) {
+  try {
+    const guides = await userCollection().find({ rol: 'guia' }, { projection: { _id: 1 } }).toArray();
+    if (!guides.length) return;
+    await Notification.insertMany(guides.map(({ _id }) => ({ usuarioId: _id, titulo: title, mensaje: message, tipo: type, enlaceAccion: actionLink })));
+  } catch (e) { console.error('No se pudo notificar a los guías:', e); }
+}
+
+async function prepareBooking(input) {
+  const people = Number(input.cantidadPersonas ?? 1);
+  if (!Number.isInteger(people) || people < 1) return 'La cantidad de personas debe ser un entero mayor o igual a 1.';
+  input.cantidadPersonas = people;
+  const start = new Date(input.fechaInicio);
+  if (!Number.isFinite(start.getTime())) return 'La fecha de inicio no es válida.';
+  const today = new Date(); today.setHours(0, 0, 0, 0); today.setDate(today.getDate() - 1);
+  if (start < today) return 'La fecha de inicio no puede estar en el pasado.';
+  if (input.fechaFin && new Date(input.fechaFin) < start) return 'La fecha de fin no puede ser anterior a la de inicio.';
+  delete input.guiaUsuarioId; // nunca confiar en el cliente
+  if (input.tipo === 'Tour' && input.tourId) {
+    if (!mongoose.isValidObjectId(input.tourId)) return 'El tour indicado no es válido.';
+    const tour = await TourService.findOne({ _id: input.tourId, activo: true }).lean();
+    if (!tour) return 'Ese tour ya no está disponible.';
+    input.guiaUsuarioId = tour.guiaUsuarioId;
+    input.destinoId = tour.destinoId;
+    input.titulo = tour.titulo;
+    input.precioTotal = Number(tour.precioPorPersona) * people;
+  } else delete input.tourId;
+  input.estado = 'Pendiente';
+  return null;
+}
   async function authenticate(req, res, next) {
     const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) return res.status(401).json({ error: 'Se requiere iniciar sesión.' });
@@ -753,6 +784,13 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
         const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
         const isAdmin = req.currentUser?.rol === 'admin';
         const filter = resource.privateRead && !isAdmin ? { [ownerField]: req.currentUser._id } : {};
+        if (path === 'bookings' && req.currentUser?.rol === 'guia') {
+          delete filter.usuarioId;
+          filter.$or = [
+            { usuarioId: req.currentUser._id },      // 
+            { guiaUsuarioId: req.currentUser._id }   // 
+          ];
+        }
         if (path === 'destinations') Object.assign(filter, destinationFilter(req.query));
         if (path === 'tour_services' && req.currentUser?.rol === 'guia') filter.guiaUsuarioId = req.currentUser._id;
         else if (path === 'tour_services' && req.currentUser?.rol !== 'admin') filter.activo = true;
@@ -809,6 +847,13 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
         if (resource.privateRead && req.currentUser.rol !== 'admin') filter[ownerField] = req.currentUser._id;
         if (path === 'tour_services' && req.currentUser.rol === 'guia') filter.guiaUsuarioId = req.currentUser._id;
         else if (path === 'tour_services' && req.currentUser.rol !== 'admin') filter.activo = true;
+        if (path === 'bookings' && req.currentUser.rol === 'guia') {
+          delete filter.usuarioId;
+          filter.$or = [
+            { usuarioId: req.currentUser._id },
+            { guiaUsuarioId: req.currentUser._id }
+          ];
+        }
         if (path === 'custom_tour_requests') {
           if (req.currentUser.rol === 'guia') {
             filter.$or = [
@@ -862,10 +907,15 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
           delete input.estado;
           delete input.respuesta;
         }
+        if (path === 'bookings') {
+          const bookingError = await prepareBooking(input);
+          if (bookingError) return res.status(400).json({ error: bookingError });
+        }
         const doubleError = normalizeDoubles(path, input);
         if (doubleError) return res.status(400).json({ error: doubleError });
         const record = await model.create(input);
         if (path === 'bookings') {
+          // 1. Notificación para el turista
           await createUserNotification({
             userId: record.usuarioId,
             title: 'Reserva recibida',
@@ -873,14 +923,15 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
             type: 'Reserva',
             actionLink: `/bookings/${record._id}`,
           });
-        } else if (path === 'custom_tour_requests') {
+
+          // 2. Notificación para el guía (debe ir aquí adentro)
           if (record.guiaUsuarioId) {
             await createUserNotification({
               userId: record.guiaUsuarioId,
-              title: 'Nueva solicitud de tour',
-              message: 'Has recibido una nueva solicitud de tour personalizado para revisar.',
+              title: 'Nueva reserva de tu tour',
+              message: `Un turista reservó "${record.titulo}" para ${record.cantidadPersonas} persona(s). Revisa y confirma la solicitud.`,
               type: 'Reserva',
-              actionLink: `/custom_tour_requests/${record._id}`,
+              actionLink: `/bookings/${record._id}`,
             });
           }
         } else if (path === 'forum_posts') {
@@ -901,6 +952,20 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
             excludeUserId: req.currentUser._id,
           });
         }
+        if (path === 'custom_tour_requests') {
+          const payload = { 
+            title: 'Nueva solicitud de tour', 
+            message: 'Hay una nueva solicitud de tour personalizado para revisar.', 
+            type: 'Reserva', 
+            actionLink: `/custom_tour_requests/${record._id}` 
+          };
+          if (record.guiaUsuarioId) {
+            await createUserNotification({ userId: record.guiaUsuarioId, ...payload });
+          } else {
+            await notifyGuides(payload);
+          }
+        }
+
         if (path === 'saved_places') {
           await userCollection().updateOne(
             { _id: record.usuarioId },
@@ -924,6 +989,13 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
         }
         try {
           const filter = { _id: req.params.id };
+          if (path === 'bookings' && req.currentUser.rol === 'guia') {
+            delete filter.usuarioId;
+            filter.$or = [
+              { usuarioId: req.currentUser._id },
+              { guiaUsuarioId: req.currentUser._id }
+            ];
+          }
           if (path === 'custom_tour_requests') {
             if (req.currentUser.rol === 'guia') {
               filter.$or = [
@@ -952,6 +1024,17 @@ function createCrudRouter(jwtSecret, uploadsDirectory, temporaryUploadsDirectory
           if (path === 'support_tickets' && req.currentUser.rol !== 'admin') {
             delete updates.estado;
             delete updates.respuesta;
+          }
+          if (path === 'bookings' && req.currentUser.rol !== 'admin') {
+            const isOwner = String(record.usuarioId) === String(req.currentUser._id);
+            if (!isOwner) {
+              if (Object.keys(updates).some((k) => k !== 'estado') || !['Confirmado', 'Cancelado'].includes(updates.estado))
+                return res.status(403).json({ error: 'Como guía solo puedes confirmar o rechazar la reserva.' });
+            } else {
+              if (['Pendiente', 'Confirmado'].includes(updates.estado))
+                return res.status(403).json({ error: 'Solo puedes cancelar tu reserva; el guía es quien la confirma.' });
+              for (const k of ['guiaUsuarioId', 'tourId', 'precioTotal', 'tipo']) delete updates[k];
+            }
           }
           const doubleError = normalizeDoubles(path, updates);
           if (doubleError) return res.status(400).json({ error: doubleError });

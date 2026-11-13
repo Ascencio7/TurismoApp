@@ -35,6 +35,10 @@ const bookingSchema = new Schema({
   fechaFin: Date,
   precioTotal: { type: double, required: true, min: 0 },
   estado: { type: String, required: true, enum: ['Pendiente', 'Confirmado', 'Cancelado'] },
+  guiaUsuarioId: { type: objectId, default: null },
+tourId: { type: objectId, default: null },
+cantidadPersonas: { type: int32, default: 1, min: 1 },
+notas: { type: String, trim: true, default: '' },
   creadoEn: { type: Date, default: Date.now },
 }, commonOptions);
 
