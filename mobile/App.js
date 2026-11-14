@@ -199,8 +199,7 @@ function AppNavigation() {
   };
   return (
     <View style={{ flex: 1, alignItems: 'center', backgroundColor: colors.bg }}>
-      {/* En tablet / web el contenido se centra con un ancho máximo; en el teléfono ocupa todo. */}
-      <View style={{ flex: 1, width: '100%', maxWidth: 960 }}>
+      <View style={{ flex: 1, width: '100%' }}>
         <NavigationContainer theme={theme}
            documentTitle={{
             formatter: () => 'Explora',

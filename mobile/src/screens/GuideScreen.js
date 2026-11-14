@@ -396,7 +396,7 @@ export default function GuideScreen({ navigation }) {
                   <View style={{ flex: 1 }}>
                     <Text style={s.requestTourist}>{item.touristName}</Text>
                     <Text style={s.requestDest}>
-                      📍 {item.destName ? `${item.destName} · ${item.destCity}` : 'Destino acordado'}
+                     {item.destName ? `${item.destName} · ${item.destCity}` : 'Destino acordado'}
                     </Text>
                   </View>
                   <View style={s.budgetBadge}>

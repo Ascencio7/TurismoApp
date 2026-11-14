@@ -201,7 +201,7 @@ export default function GuideRequestsScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={s.destLabel}>Destino solicitado:</Text>
                     <Text style={s.destValue}>
-                      📍 {item.destName ? `${item.destName} · ${item.destCity}` : 'Destino por acordar'}
+                      {item.destName ? `${item.destName} · ${item.destCity}` : 'Destino por acordar'}
                     </Text>
                   </View>
                   <View style={s.budgetBox}>

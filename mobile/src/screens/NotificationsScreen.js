@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useApp } from '../context/AppContext';
@@ -13,7 +13,6 @@ const iconForType = (type) => ({
 })[type] || 'notifications-outline';
 
 export default function NotificationsScreen({ navigation }) {
-  s = createStyles();
   const {
     user,
     notifications,
@@ -133,7 +132,7 @@ export default function NotificationsScreen({ navigation }) {
         <View>
           {loadError ? <Text style={s.loadError}>No se pudieron cargar las alertas: {loadError}</Text> : null}
           {notifications.length > 0 && (
-            <TouchableOpacity
+            <Pressable
               onPress={confirmDeleteAll}
               style={s.clearAll}
               accessibilityRole="button"
@@ -141,7 +140,7 @@ export default function NotificationsScreen({ navigation }) {
             >
               <Ionicons name="trash-outline" size={16} color={colors.danger} />
               <Text style={s.clearAllText}>Eliminar todas</Text>
-            </TouchableOpacity>
+            </Pressable>
           )}
         </View>
       }
@@ -153,7 +152,7 @@ export default function NotificationsScreen({ navigation }) {
         </View>
       )}
       renderItem={({ item }) => (
-        <TouchableOpacity
+        <Pressable
           style={[s.card, !item.read && s.unreadCard]}
           onPress={() => openNotification(item)}
           disabled={openingId === item.id || deletingId === item.id}
@@ -174,8 +173,12 @@ export default function NotificationsScreen({ navigation }) {
             </Text>
           </View>
 
-          <TouchableOpacity
-            onPress={() => confirmDelete(item)}
+        
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              confirmDelete(item);
+            }}
             disabled={deletingId === item.id}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={s.deleteBtn}
@@ -187,15 +190,14 @@ export default function NotificationsScreen({ navigation }) {
               size={20}
               color={colors.danger}
             />
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </Pressable>
+        </Pressable>
       )}
     />
   );
 }
 
-let s;
-const createStyles = () => StyleSheet.create({
+const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   list: { padding: 14 },
   emptyList: { flexGrow: 1, justifyContent: 'center', padding: 24 },
