@@ -1,9 +1,10 @@
 {
   "expo": {
     "name": "Explora",
-    "slug": "explora-app",
+    "slug": "turismoapp",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/images/logo3-rounded.png",
     "userInterfaceStyle": "light",
     "backgroundColor": "#005F73",
     "web": {
@@ -36,10 +37,20 @@
       "expo-font"
     ],
     "android": {
+      "package": "com.vladimir_as21.turismoapp",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/logo3-rounded.png",
+        "backgroundColor": "#005F73"
+      },
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION"
       ]
+    },
+    "extra": {
+      "eas": {
+        "projectId": "21720086-ee8e-4a34-8b58-46025aa541aa"
+      }
     }
   }
 }

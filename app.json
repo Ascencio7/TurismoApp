@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "21720086-ee8e-4a34-8b58-46025aa541aa"
+      }
+    },
+    "android": {
+      "package": "com.vladimir_as21.turismoapp"
+    }
+  }
+}
